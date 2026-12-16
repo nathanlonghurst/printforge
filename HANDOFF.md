@@ -106,27 +106,24 @@ uv run printforge --version
 claude mcp add printforge -- uv --directory ~/Desktop/printforge run printforge   # try it live in Claude Code
 ```
 
-## Status (2026-12-16)
+## Status (2026-12-16, end of day)
 
-Built and tested locally, nothing committed or pushed yet:
-- 94 tests pass (`uv run pytest`): core, MCP server via in-memory client,
-  viewer HTTP, CLI/setup, all 8 templates at slider extremes.
-- End-to-end with a real agent (headless `claude -p` + `--mcp-config` pointing
-  at `uv --directory . run printforge`, PRINTFORGE_HOME=/tmp/...): agent read the
-  guide, iterated check_model, previewed, opened the viewer; a user moved a
-  slider and sent a note (Playwright); a fresh session called get_feedback (which
-  returns the saved source so it can edit shape) and exported scad/stl/3mf.
-- check_model reports `pieces` and hints when a model is several separate
-  bodies (caught floating features in two templates).
+Released: **v0.1.0** and **v0.2.0** on PyPI and GitHub (github.com/nathanlonghurst/printforge).
+Landing page: https://printforge.nathan-longhurst.com/ (GitHub Pages from docs/, domain on the
+owner's Cloudflare, proxied; Cloudflare serves the HTTPS certificate).
 
-Next:
-1. Owner tries it in Claude Desktop / Claude Code (`uv run printforge setup --local ~/Desktop/printforge`).
-   `--local` registers **`printforge-dev`** (runs this checkout); the published
-   `printforge` entry (`uvx printforge`) stays separate and works once it's on PyPI.
-   Tests hide the `claude` CLI (conftest) so `setup --yes` never edits the real config.
-2. First commit, create the GitHub repo **github.com/nathanlonghurst/printforge** (personal account,
-   not an org; `gh` is logged in as nathanlonghurst), add the PyPI trusted publisher, tag v0.1.0 -
-   only when the owner says.
-3. Later: `--http` mode for ChatGPT.
+0.2.0 added: `--http [--tunnel]` (ChatGPT / claude.ai), one-step installers + landing page,
+`printforge uninstall`, full uvx path in configs, retry when OpenSCAD segfaults (the 2026.12
+snapshot does at random), Geist viewer with favicon. 102 tests; CI on Ubuntu/macOS; installers
+tested on fresh macOS, Ubuntu and Windows runners.
 
-Update this section and the plan's Progress when you finish something.
+Known gaps:
+- Never tested on MakerWorld itself or printed. MakerWorld may run OpenSCAD 2021.01; templates
+  build on 2021.01 (Ubuntu CI), but AI-written models are checked with the local OpenSCAD.
+  Idea: a check that flags post-2021.01 features.
+- Windows: render_preview failed on GitHub's headless runner (no GPU); unverified on a real PC.
+- ChatGPT/claude.ai connector flow not yet tried by a person; Cloudflare quick-tunnel names
+  currently take minutes to resolve (PrintForge waits for DNS before showing the link).
+- No overhang/support check.
+
+Next: owner tests from the landing page on a clean machine; then the items above.
