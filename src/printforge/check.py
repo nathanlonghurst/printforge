@@ -66,6 +66,8 @@ def check(source: str, values: dict | None = None, timeout: float = openscad.DEF
         message = [str(exc)]
         if found:
             message += found[:10]
+        elif tail := [ln for ln in (exc.stderr or "").splitlines() if ln.strip()][-5:]:
+            message += ["OpenSCAD said:", *tail]
         message += [f"Fix: {a}" for a in diagnose.advice_for(exc.stderr)]
         return Report(
             ok=False,

@@ -1,0 +1,65 @@
+name: Installers
+
+# Runs the real one-line installers on fresh machines, installing PrintForge
+# from this checkout (PRINTFORGE_FROM) instead of PyPI, then checks that
+# OpenSCAD builds and renders through PrintForge and the ChatGPT launcher exists.
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/install.*", "src/**", ".github/workflows/installer.yml"]
+  pull_request:
+    paths: ["docs/install.*", "src/**", ".github/workflows/installer.yml"]
+  workflow_dispatch:
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run install.sh
+        env:
+          PRINTFORGE_YES: "1"
+          PRINTFORGE_CHATGPT: "1"
+          PRINTFORGE_FROM: ${{ github.workspace }}
+        run: sh docs/install.sh
+
+      - name: PrintForge works
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uvx --from "$GITHUB_WORKSPACE" printforge doctor
+
+      - name: ChatGPT launcher was created
+        run: ls "$HOME"/Desktop/*rint*orge* "$HOME"/*rint*orge* 2>/dev/null | grep .
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run install.ps1
+        shell: powershell
+        env:
+          PRINTFORGE_YES: "1"
+          PRINTFORGE_CHATGPT: "1"
+          PRINTFORGE_FROM: ${{ github.workspace }}
+        run: ./docs/install.ps1
+
+      - name: PrintForge works
+        shell: powershell
+        run: |
+          $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+          uvx --from "$env:GITHUB_WORKSPACE" printforge doctor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: ChatGPT launcher was created
+        shell: powershell
+        run: |
+          $launcher = Join-Path ([Environment]::GetFolderPath("Desktop")) "PrintForge for ChatGPT.bat"
+          Get-Content $launcher
+          if (-not (Test-Path $launcher)) { exit 1 }

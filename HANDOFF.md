@@ -31,9 +31,11 @@ with a fixed OpenAI loop). Negatune is read-only reference: never edit it.
    `uvx printforge`. The owner has a PyPI account; use PyPI Trusted Publishing
    from GitHub Actions (no token in the repo). The owner must add the trusted
    publisher on pypi.org once.
-6. **Claude only for v1.** stdio is all we ship and test now. An `--http` mode for
-   ChatGPT (paid plans need a public https URL + tunnel) comes **after** the
-   product works; we'll figure out testing then. Don't build it yet.
+6. **stdio first, then HTTP.** v0.1.0 shipped stdio only. On 2026-12-16 the owner
+   asked for `--http` (ChatGPT + claude.ai connectors): `http_server.py` serves
+   Streamable HTTP (stateless, JSON) at `/mcp/<random secret>`, `--tunnel` runs a
+   cloudflared quick tunnel and prints the public URL, and `server.REMOTE` limits
+   export folders to ~/PrintForge. Tests: tests/test_http.py.
 
 Also: **nothing is pushed to GitHub and nothing is published until the owner
 says so.** Test everything locally first.
@@ -55,8 +57,12 @@ src/printforge/
   web/           viewer page (Geist look, plain CSS) + vendor/ (three.js, Geist fonts)
                  vendor/ comes from scripts/vendor_web.py (pinned npm versions + sha512);
                  CI runs it with --check. Never hand-copy files into vendor/.
-  cli.py         `printforge` (stdio server), `setup`, `doctor` (sub-agent: setup)
+  cli.py         `printforge` (stdio server), `--http [--tunnel]`, `setup`, `doctor`
+  http_server.py Streamable HTTP mode + cloudflared tunnel
   guide.md       what the AI reads via read_guide
+docs/            GitHub Pages site (nathanlonghurst.github.io/printforge): index.html landing
+                 page, install.sh (Mac/Linux), install.ps1 + Install-PrintForge.bat (Windows).
+                 Tested on fresh runners by .github/workflows/installer.yml.
   templates/     *.scad starter models (sub-agent: templates)
 tests/
 .github/workflows/  ci.yml, release.yml (sub-agent: setup)

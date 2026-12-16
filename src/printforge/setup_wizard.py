@@ -359,10 +359,12 @@ def _claude_cli() -> str | None:
 
 
 def _launcher_argv(local: str | None) -> dict:
+    # Full paths: Claude Desktop starts servers without the shell's PATH, so a
+    # bare "uvx" in ~/.local/bin is often "not found" there.
     if local:
-        return {"command": "uv", "args": ["--directory", local, "run", "printforge"]}
-    if shutil.which("uvx"):
-        return {"command": "uvx", "args": ["printforge"]}
+        return {"command": shutil.which("uv") or "uv", "args": ["--directory", local, "run", "printforge"]}
+    if uvx := shutil.which("uvx"):
+        return {"command": uvx, "args": ["printforge"]}
     exe = shutil.which("printforge") or str(Path(sys.argv[0]).resolve())
     return {"command": exe, "args": []}
 
@@ -503,3 +505,51 @@ def run_setup(assume_yes: bool, dry_run: bool, local: str | None) -> int:
     printer.say('  2. Ask it: "Use PrintForge to design a wall hook for a 20 mm rail."')
 
     return 0 if report["ok"] else 1
+
+
+# ---------------------------------------------------------------------------
+# uninstall
+# ---------------------------------------------------------------------------
+
+def run_uninstall(dry_run: bool = False) -> int:
+    """Remove the printforge / printforge-dev entries from every AI app config.
+    Leaves OpenSCAD, uv, cloudflared and ~/PrintForge alone."""
+    printer = Printer(dry_run)
+    names = (SERVER_NAME, DEV_SERVER_NAME)
+    removed = 0
+    for app_label, path in _known_config_paths().items():
+        data = _load_json_config(path)
+        servers = data.get("mcpServers", {})
+        present = [n for n in names if n in servers]
+        if not present:
+            continue
+        if dry_run:
+            printer.would(f"remove {', '.join(present)} from {path}")
+            removed += len(present)
+            continue
+        shutil.copy2(path, _backup_path(path))
+        for n in present:
+            del servers[n]
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf8")
+        printer.say(f"{app_label}: removed {', '.join(present)}")
+        removed += len(present)
+
+    claude_bin = _claude_cli()
+    if claude_bin:
+        for n in names:
+            if dry_run:
+                printer.would(f"run: claude mcp remove --scope user {n}")
+                continue
+            res = subprocess.run([claude_bin, "mcp", "remove", "--scope", "user", n],
+                                 check=False, capture_output=True)
+            if res is not None and getattr(res, "returncode", 1) == 0:
+                printer.say(f"Claude Code: removed {n}")
+                removed += 1
+
+    if removed:
+        printer.say("")
+        printer.say("Done. Restart your AI apps. Your models in "
+                    f"{workspace.home()} were left alone; delete that folder if you like.")
+    else:
+        printer.say("PrintForge isn't set up in any AI app config. Nothing to remove.")
+    return 0

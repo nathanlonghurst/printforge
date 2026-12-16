@@ -1,5 +1,6 @@
 import json
 import shutil
+from pathlib import Path
 import subprocess
 import sys
 
@@ -152,10 +153,10 @@ def test_setup_local_adds_dev_entry_beside_published_one(tmp_path, monkeypatch, 
     servers = json.loads(claude_cfg.read_text(encoding="utf8"))["mcpServers"]
 
     assert servers["printforge"] == published
-    assert servers["printforge-dev"] == {
-        "command": "uv",
-        "args": ["--directory", str(checkout.resolve()), "run", "printforge"],
-    }
+    dev = servers["printforge-dev"]
+    assert Path(dev["command"]).stem == "uv"
+    assert Path(dev["command"]).is_absolute()
+    assert dev["args"] == ["--directory", str(checkout.resolve()), "run", "printforge"]
 
 
 def test_setup_claude_code_uses_dev_name_and_replaces_old_entry(tmp_path, monkeypatch, capsys):
@@ -179,4 +180,22 @@ def test_setup_claude_code_uses_dev_name_and_replaces_old_entry(tmp_path, monkey
 
     assert calls[0] == ["/fake/claude", "mcp", "remove", "--scope", "user", "printforge-dev"]
     assert calls[1][:6] == ["/fake/claude", "mcp", "add", "--scope", "user", "printforge-dev"]
-    assert calls[1][6:] == ["--", "uv", "--directory", str(tmp_path.resolve()), "run", "printforge"]
+    assert calls[1][6] == "--" and Path(calls[1][7]).stem == "uv"
+    assert calls[1][8:] == ["--directory", str(tmp_path.resolve()), "run", "printforge"]
+
+
+def test_uninstall_removes_only_printforge_entries(tmp_path, monkeypatch, capsys):
+    claude_cfg = tmp_path / "claude_desktop_config.json"
+    claude_cfg.write_text(json.dumps({"mcpServers": {
+        "other": {"command": "x"}, "printforge": {"command": "uvx"}, "printforge-dev": {"command": "uv"},
+    }}), encoding="utf8")
+    monkeypatch.setenv("PRINTFORGE_CLAUDE_CONFIG", str(claude_cfg))
+    monkeypatch.setenv("PRINTFORGE_CURSOR_CONFIG", str(tmp_path / "nope" / "mcp.json"))
+
+    code, out, _ = run_cli(["uninstall"], capsys)
+
+    assert code == 0
+    assert json.loads(claude_cfg.read_text(encoding="utf8"))["mcpServers"] == {"other": {"command": "x"}}
+    assert "removed printforge, printforge-dev" in out
+    code, out, _ = run_cli(["uninstall"], capsys)
+    assert "Nothing to remove" in out

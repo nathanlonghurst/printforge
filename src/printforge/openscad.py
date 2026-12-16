@@ -88,8 +88,10 @@ def _candidates() -> list[str]:
     elif system == "Windows":
         for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
                      os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")):
-            found.append(os.path.join(base, "OpenSCAD", "openscad.exe"))
-            found.append(os.path.join(base, "OpenSCAD (Nightly)", "openscad.exe"))
+            # openscad.com is the console build: its output can be captured.
+            for folder in ("OpenSCAD", "OpenSCAD (Nightly)"):
+                found.append(os.path.join(base, folder, "openscad.com"))
+                found.append(os.path.join(base, folder, "openscad.exe"))
     return found
 
 
@@ -134,6 +136,15 @@ def _needs_virtual_display() -> bool:
     return platform.system() == "Linux" and not os.environ.get("DISPLAY") and shutil.which("xvfb-run") is not None
 
 
+CRASH_RETRIES = 2
+
+
+def _crashed(returncode: int) -> bool:
+    """Killed by a signal (POSIX: negative) or an NTSTATUS crash code on Windows
+    (0xC0000005 access violation etc.)."""
+    return returncode < 0 or returncode >= 0xC0000000
+
+
 def _run(source: str, suffix: str, extra: list[str], timeout: float) -> BuildResult:
     exe = find_openscad()
     with tempfile.TemporaryDirectory(prefix="printforge-") as tmp:
@@ -144,21 +155,32 @@ def _run(source: str, suffix: str, extra: list[str], timeout: float) -> BuildRes
         if suffix == ".png" and _needs_virtual_display():
             cmd = ["xvfb-run", "-a", *cmd]
         started = time.monotonic()
-        try:
-            proc = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=tmp)
-        except subprocess.TimeoutExpired as exc:
-            raise BuildError(
-                f"OpenSCAD did not finish within {timeout:g}s. The model is too expensive: "
-                "lower $fn, reduce loop counts, or avoid minkowski()/hull() over many parts.",
-                timed_out=True,
-            ) from exc
+        for attempt in range(CRASH_RETRIES + 1):
+            try:
+                proc = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=tmp)
+            except subprocess.TimeoutExpired as exc:
+                raise BuildError(
+                    f"OpenSCAD did not finish within {timeout:g}s. The model is too expensive: "
+                    "lower $fn, reduce loop counts, or avoid minkowski()/hull() over many parts.",
+                    timed_out=True,
+                ) from exc
+            # Recent OpenSCAD snapshots occasionally segfault on models that build
+            # fine on the next try; a crash (killed by a signal) is worth a retry.
+            if not _crashed(proc.returncode):
+                break
         seconds = time.monotonic() - started
         stderr = (proc.stdout + proc.stderr).decode("utf8", errors="replace")
         # Temp paths mean nothing to the model; the line numbers are what matter.
         stderr = stderr.replace(str(src), "model.scad").replace(tmp + os.sep, "")
         # OpenSCAD can exit 0 having written nothing, so trust the file, not the code.
         if proc.returncode != 0 or not out.exists() or out.stat().st_size == 0:
-            raise BuildError("OpenSCAD could not build the model.", stderr=stderr)
+            if _crashed(proc.returncode):
+                why = f"OpenSCAD crashed (code {proc.returncode}) while building the model, even after retrying."
+            elif proc.returncode != 0:
+                why = f"OpenSCAD could not build the model (exit code {proc.returncode})."
+            else:
+                why = "OpenSCAD finished but wrote no output."
+            raise BuildError(why, stderr=stderr)
         return BuildResult(out.read_bytes(), stderr, round(seconds, 2), diagnose.other_warnings(stderr))
 
 

@@ -9,6 +9,10 @@ interactive 3D viewer with sliders in your browser, read back feedback you
 send from that viewer, and export print-ready `.scad` / `.stl` / `.3mf` files
 — including files that work with MakerWorld's Customizer.
 
+**Just want to use it?** Go to **https://nathanlonghurst.github.io/printforge/**:
+one copy-paste (Mac/Linux) or one download (Windows) installs everything and
+connects Claude Desktop, with optional ChatGPT support.
+
 > Installing with an AI agent? Point it at
 > [INSTALL-FOR-AGENTS.md](INSTALL-FOR-AGENTS.md).
 
@@ -26,6 +30,7 @@ uvx printforge setup
 
 This installs OpenSCAD if it's missing (with your permission), configures
 Claude Desktop / Claude Code / Cursor, and checks that everything works.
+`uvx printforge uninstall` removes it from those apps again.
 
 Prefer to do it by hand? See the manual config snippets below.
 
@@ -78,7 +83,34 @@ Add the same shape to `~/.cursor/mcp.json`:
 | Claude Code | Works (`claude mcp add`) |
 | Cursor | Works |
 | Other stdio MCP clients | Should work — PrintForge speaks standard MCP over stdio |
-| ChatGPT | Not yet — planned. Needs a paid ChatGPT plan and a remote `https` server; PrintForge currently only ships the local stdio server. |
+| ChatGPT | Works with `printforge --http --tunnel` (developer mode; needs a paid plan) |
+| claude.ai (web, and Desktop custom connectors) | Works with `printforge --http --tunnel` |
+
+## ChatGPT and claude.ai (HTTP mode)
+
+ChatGPT and claude.ai connect from the cloud, so they need a public `https`
+URL that reaches your computer. PrintForge can make one with Cloudflare's free
+quick tunnel (no account):
+
+```
+brew install cloudflared            # Windows: winget install --id Cloudflare.cloudflared
+uvx printforge --http --tunnel
+```
+
+It prints a URL like `https://some-words.trycloudflare.com/mcp/<secret>`.
+
+- **ChatGPT:** turn on developer mode, add a custom app/connector, paste the
+  URL, choose **No authentication**.
+- **claude.ai:** Settings → Connectors → **Add custom connector**, paste the URL.
+
+Keep the window open while you use it; the URL changes every time you start it.
+OpenSCAD still runs on your computer, the viewer still opens in your browser,
+and exports still go to `~/PrintForge`. Anyone with the full URL can use
+PrintForge on your computer, so don't share it. Over HTTP, exports can only be
+saved inside the PrintForge folder.
+
+`printforge --http` without `--tunnel` serves on `http://127.0.0.1:8790/mcp/<secret>`
+for local clients, or for your own tunnel or reverse proxy.
 
 ## The 7 tools
 

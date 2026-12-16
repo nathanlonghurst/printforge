@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PrintForge – let your AI design things you can 3D print</title>
+<meta name="description" content="Install PrintForge: Claude or ChatGPT designs 3D-printable models on your computer with OpenSCAD." />
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --bg-2: #fafafa; --text: #171717; --text-2: #4d4d4d; --muted: #8f8f8f;
+    --border: rgba(0,0,0,.08); --border-2: rgba(0,0,0,.16); --primary: #171717; --primary-text: #fff;
+    --blue: #006bff; --code-bg: #f5f5f5; --shadow: 0 2px 2px rgba(0,0,0,.04), 0 8px 16px -4px rgba(0,0,0,.06);
+    --green: #28a948; --amber-bg: #fff8e6; --amber-text: #8a5a00; --amber-border: #ffe3a3;
+    --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0a0a0a; --bg-2: #111; --text: #ededed; --text-2: #a1a1a1; --muted: #8f8f8f;
+      --border: rgba(255,255,255,.1); --border-2: rgba(255,255,255,.18); --primary: #ededed; --primary-text: #0a0a0a;
+      --blue: #3e8bff; --code-bg: #1a1a1a; --shadow: 0 0 0 1px rgba(255,255,255,.06);
+      --amber-bg: #2a2110; --amber-text: #ffcf70; --amber-border: #4d3a12;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font); font-size: 16px; line-height: 1.6; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 24px; }
+  header { border-bottom: 1px solid var(--border); }
+  header .wrap { display: flex; align-items: center; height: 60px; gap: 10px; }
+  header .name { font-weight: 600; letter-spacing: -.01em; }
+  header nav { margin-left: auto; display: flex; gap: 20px; font-size: 14px; }
+  header nav a { color: var(--text-2); }
+  .hero { padding: 64px 0 32px; }
+  h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.1; letter-spacing: -.035em; margin: 0 0 16px; font-weight: 600; }
+  .lead { font-size: 19px; color: var(--text-2); margin: 0; max-width: 600px; }
+  .apps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .pill { font-size: 13px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); }
+  h2 { font-size: 24px; letter-spacing: -.02em; margin: 56px 0 8px; font-weight: 600; }
+  h3 { font-size: 17px; margin: 0 0 8px; font-weight: 600; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--text-2); }
+  .small { font-size: 14px; }
+  .tabs { display: inline-flex; padding: 3px; gap: 2px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; margin: 12px 0 20px; }
+  .tabs button { font: inherit; font-size: 14px; font-weight: 500; border: 0; background: transparent; color: var(--text-2); padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--bg); color: var(--text); box-shadow: var(--shadow); }
+  .panel[hidden] { display: none; }
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 0 0 28px 48px; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: -1px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border-2); display: grid; place-items: center; font-size: 14px; font-weight: 600; background: var(--bg); }
+  ol.steps > li:not(:last-child)::after { content: ""; position: absolute; left: 15px; top: 34px; bottom: 6px; width: 1px; background: var(--border); }
+  .code { display: flex; align-items: center; gap: 8px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 10px 10px 14px; margin: 8px 0 12px; }
+  .code code { flex: 1; font-family: var(--mono); font-size: 13.5px; overflow-x: auto; white-space: nowrap; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid transparent; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none !important; }
+  .btn.primary { background: var(--primary); color: var(--primary-text); }
+  .btn.secondary { background: var(--bg); color: var(--text); border-color: var(--border-2); }
+  .btn.small { height: 30px; padding: 0 10px; font-size: 13px; }
+  .copy.done { color: var(--green); border-color: var(--green); }
+  kbd { font-family: var(--mono); font-size: 12.5px; padding: 1px 6px; border: 1px solid var(--border-2); border-bottom-width: 2px; border-radius: 4px; background: var(--bg); }
+  .note { background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); border-radius: 8px; padding: 10px 14px; font-size: 14px; margin: 8px 0 12px; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .card { border: 1px solid var(--border); border-radius: 12px; padding: 20px; background: var(--bg); box-shadow: var(--shadow); }
+  .card ol { padding-left: 20px; margin: 8px 0 0; }
+  .card li { margin-bottom: 6px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: var(--code-bg); border: 1px solid var(--border); color: var(--text-2); margin-left: 6px; vertical-align: 2px; }
+  .prompts { display: grid; gap: 8px; margin-top: 12px; }
+  .prompt { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; background: var(--bg-2); font-size: 15px; }
+  details { border-bottom: 1px solid var(--border); padding: 14px 0; }
+  details summary { cursor: pointer; font-weight: 500; }
+  details p, details ul { margin-top: 10px; color: var(--text-2); font-size: 15px; }
+  footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 0 48px; font-size: 14px; color: var(--muted); }
+  @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } header nav a.hide-sm { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="14" width="18" height="6" rx="1.5" fill="currentColor"/><rect x="6" y="9" width="12" height="4" rx="1.2" fill="currentColor" opacity=".6"/><rect x="9" y="4" width="6" height="4" rx="1" fill="currentColor" opacity=".3"/></svg>
+    <span class="name">PrintForge</span>
+    <nav>
+      <a href="#install">Install</a>
+      <a href="#use">Use it</a>
+      <a class="hide-sm" href="#faq">FAQ</a>
+      <a href="https://github.com/nathanlonghurst/printforge">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Tell your AI what to make.<br />Get a file you can 3D print.</h1>
+    <p class="lead">PrintForge lets Claude or ChatGPT design 3D-printable models on your computer. You get a 3D preview with sliders to tweak sizes, and STL / 3MF files for your slicer or MakerWorld.</p>
+    <div class="apps"><span class="pill">Claude Desktop</span><span class="pill">ChatGPT</span><span class="pill">claude.ai</span><span class="pill">Claude Code</span><span class="pill">Free &amp; open source</span></div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p class="muted">About 5 minutes. It installs everything PrintForge needs and asks before each step.</p>
+
+    <div class="tabs" role="tablist" aria-label="Your computer">
+      <button role="tab" data-os="mac" aria-selected="true">Mac</button>
+      <button role="tab" data-os="windows" aria-selected="false">Windows</button>
+      <button role="tab" data-os="linux" aria-selected="false">Linux</button>
+    </div>
+
+    <div class="panel" data-os="mac">
+      <ol class="steps">
+        <li>
+          <h3>Open Terminal</h3>
+          <p>Press <kbd>⌘</kbd> <kbd>Space</kbd>, type <b>Terminal</b>, press <kbd>Return</kbd>.</p>
+        </li>
+        <li>
+          <h3>Paste this and press Return</h3>
+          <div class="code"><code>curl -LsSf https://nathanlonghurst.github.io/printforge/install.sh | sh</code><button class="btn secondary small copy">Copy</button></div>
+        </li>
+        <li>
+          <h3>Answer the questions</h3>
+          <p>Press <kbd>Return</kbd> to accept each suggestion. Type <b>y</b> at the ChatGPT question if you use ChatGPT.</p>
+          <div class="note">If it installs Homebrew it asks for your Mac password. Nothing shows while you type it. That's normal: type it and press Return.</div>
+        </li>
+      </ol>
+    </div>
+
+    <div class="panel" data-os="windows" hidden>
+      <ol class="steps">
+        <li>
+          <h3>Download the installer</h3>
+          <p><a class="btn primary" href="Install-PrintForge.bat" download>Download Install-PrintForge.bat</a></p>
+        </li>
+        <li>
+          <h3>Open it</h3>
+          <p>Double-click the downloaded file. If Windows says <b>“Windows protected your PC”</b>, click <b>More info</b> → <b>Run anyway</b>.</p>
+        </li>
+        <li>
+          <h3>Answer the questions</h3>
+          <p>Press <kbd>Enter</kbd> to accept each suggestion. Type <b>y</b> at the ChatGPT question if you use ChatGPT.</p>
+          <p class="small muted">Prefer not to download a file? Open <b>PowerShell</b> from the Start menu and paste:</p>
+          <div class="code"><code>powershell -ExecutionPolicy ByPass -c "irm https://nathanlonghurst.github.io/printforge/install.ps1 | iex"</code><button class="btn secondary small copy">Copy</button></div>
+        </li>
+      </ol>
+    </div>
+
+    <div class="panel" data-os="linux" hidden>
+      <ol class="steps">
+        <li>
+          <h3>Open a terminal and paste this</h3>
+          <div class="code"><code>curl -LsSf https://nathanlonghurst.github.io/printforge/install.sh | sh</code><button class="btn secondary small copy">Copy</button></div>
+        </li>
+        <li>
+          <h3>Answer the questions</h3>
+          <p>Installing OpenSCAD uses your package manager, so it asks for your password.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="use">
+    <h2>Use it</h2>
+    <div class="cards">
+      <div class="card" id="claude">
+        <h3>Claude Desktop <span class="tag">easiest</span></h3>
+        <ol>
+          <li><b>Quit Claude completely</b> and open it again (<span class="os-text" data-mac="⌘ Q" data-windows="right-click its tray icon → Quit" data-linux="close it fully">⌘ Q</span>).</li>
+          <li>Start a new chat and ask for something to print (see below).</li>
+          <li>The first time, Claude asks to use PrintForge. Click <b>Allow</b>.</li>
+        </ol>
+        <p class="small muted" style="margin-top:12px">Works on the free plan. Get Claude Desktop at <a href="https://claude.ai/download">claude.ai/download</a>.</p>
+      </div>
+      <div class="card" id="chatgpt">
+        <h3>ChatGPT <span class="tag">paid plans</span></h3>
+        <ol>
+          <li>Double-click <b>PrintForge for ChatGPT</b> on your Desktop. Keep that window open.</li>
+          <li>Wait for <b>“PrintForge is online”</b>. This can take a few minutes. The link is copied for you.</li>
+          <li>In ChatGPT <b>Settings → Apps &amp; Connectors</b>, turn on <b>Developer mode</b> (under Advanced), then <b>Create</b> a connector: name it PrintForge, paste the link, choose <b>No authentication</b>.</li>
+          <li>In a new chat, turn on PrintForge from the <b>+</b> menu and ask away.</li>
+        </ol>
+        <p class="small muted" style="margin-top:12px">The link changes each time you start it: update it in ChatGPT, or remove and re-add the connector. For <b>claude.ai</b> on the web, it's the same link: Settings → Connectors → <b>Add custom connector</b>.</p>
+      </div>
+    </div>
+
+    <h3 style="margin-top:32px">Things to ask</h3>
+    <div class="prompts">
+      <div class="prompt">“Design a wall hook for a 20 mm rail that holds headphones.”</div>
+      <div class="prompt">“Make a storage box for 6 AA batteries with a snap-on lid.”</div>
+      <div class="prompt">“A name tag that says MAYA, with a hole for a keyring.”</div>
+    </div>
+    <p class="small muted" style="margin-top:12px">Claude shows you a preview, then opens a 3D viewer in your browser where you can drag sliders and click <b>Send to AI</b> with notes. Finished files are saved in a <b>PrintForge</b> folder in your home folder.</p>
+  </section>
+
+  <section id="faq">
+    <h2>Questions</h2>
+    <details>
+      <summary>What does the installer put on my computer?</summary>
+      <ul>
+        <li><b>uv</b>, a small tool that runs PrintForge and keeps it up to date (<a href="https://docs.astral.sh/uv/">astral.sh</a>).</li>
+        <li><b>OpenSCAD</b>, the free 3D modeller that actually builds the models (<a href="https://openscad.org">openscad.org</a>). On a Mac it comes through <b>Homebrew</b>.</li>
+        <li><b>cloudflared</b>, only if you chose ChatGPT. It gives ChatGPT a temporary secure link to PrintForge on your computer (<a href="https://developers.cloudflare.com/tunnel/">Cloudflare</a>).</li>
+        <li>A PrintForge entry in Claude Desktop's settings, and the <b>PrintForge for ChatGPT</b> launcher if you chose ChatGPT.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Does it cost anything?</summary>
+      <p>PrintForge, OpenSCAD, uv and the Cloudflare tunnel are free. Claude Desktop works on Claude's free plan. ChatGPT needs a paid plan for custom connectors.</p>
+    </details>
+    <details>
+      <summary>Is it safe? What leaves my computer?</summary>
+      <p>Everything runs on your computer. With Claude Desktop nothing extra goes online. In ChatGPT mode, ChatGPT reaches PrintForge through a private link with a long random code in it. Don't share that link. It stops working when you close the PrintForge window.</p>
+    </details>
+    <details>
+      <summary>Claude doesn't show PrintForge</summary>
+      <p>Make sure Claude was fully quit and reopened, not just closed. Still missing? Run the installer again: it's safe to repeat. Or open Terminal / PowerShell and run <code>uvx printforge doctor</code>, which checks everything and says what's wrong.</p>
+    </details>
+    <details>
+      <summary>The ChatGPT launcher keeps waiting</summary>
+      <p>Cloudflare sometimes takes several minutes to switch a new link on. PrintForge waits and tries a fresh link by itself. Leave the window open.</p>
+    </details>
+    <details>
+      <summary>How do I remove it?</summary>
+      <p>Open Terminal (Mac) or PowerShell (Windows) and run <code>uvx printforge uninstall</code>. That disconnects it from Claude and Cursor. Then delete the <b>PrintForge for ChatGPT</b> launcher, and the PrintForge folder in your home folder if you don't want your models. OpenSCAD, uv and cloudflared are normal apps you can uninstall like any other.</p>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">PrintForge is free and open source · <a href="https://github.com/nathanlonghurst/printforge">Source on GitHub</a> · <a href="https://pypi.org/project/printforge/">PyPI</a></div>
+</footer>
+
+<script>
+  const tabs = document.querySelectorAll(".tabs button");
+  const panels = document.querySelectorAll(".panel");
+  function show(os) {
+    tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.os === os)));
+    panels.forEach((p) => (p.hidden = p.dataset.os !== os));
+    document.querySelectorAll(".os-text").forEach((el) => (el.textContent = el.dataset[os] || el.textContent));
+  }
+  tabs.forEach((t) => t.addEventListener("click", () => show(t.dataset.os)));
+  const ua = navigator.userAgent;
+  show(/Windows/i.test(ua) ? "windows" : /Linux|X11/i.test(ua) && !/Android/i.test(ua) ? "linux" : "mac");
+
+  document.querySelectorAll(".copy").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const text = btn.parentElement.querySelector("code").textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const r = document.createRange();
+        r.selectNodeContents(btn.parentElement.querySelector("code"));
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+        document.execCommand("copy");
+      }
+      btn.textContent = "Copied";
+      btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("done"); }, 2000);
+    });
+  });
+</script>
+</body>
+</html>

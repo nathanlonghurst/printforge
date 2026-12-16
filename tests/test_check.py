@@ -1,5 +1,6 @@
 import struct
 
+import pytest
 from conftest import needs_openscad
 
 from printforge import check, stl
@@ -56,3 +57,36 @@ def test_binary_stl_measure():
     data = b"\0" * 80 + struct.pack("<I", 1) + tri
     mesh = stl.measure(data)
     assert mesh.facets == 1 and mesh.size == (5.0, 7.0, 2.0)
+
+
+def test_build_retries_when_openscad_crashes(tmp_path, monkeypatch):
+    """Some OpenSCAD snapshots segfault at random; one crash must not fail a build."""
+    import os
+    import stat
+    import sys
+
+    from printforge import openscad
+
+    if sys.platform == "win32":
+        pytest.skip("fake OpenSCAD is a shell script")
+    marker = tmp_path / "crashed-once"
+    fake = tmp_path / "openscad"
+    fake.write_text(
+        "#!/bin/sh\n"
+        'case "$1" in --help|--version) echo "OpenSCAD version 0"; exit 0;; esac\n'
+        f'if [ ! -e "{marker}" ]; then touch "{marker}"; kill -SEGV $$; fi\n'
+        'while [ "$1" != "-o" ]; do shift; done\n'
+        'printf "solid x\\nendsolid x\\n" > "$2"\n'
+    )
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("OPENSCAD_BIN", str(fake))
+    for fn in (openscad.find_openscad, openscad.version, openscad.fast_flags, openscad._help_text):
+        fn.cache_clear()
+    try:
+        result = openscad.build("cube(1);")
+        assert result.data.startswith(b"solid")
+        assert marker.exists()
+    finally:
+        monkeypatch.delenv("OPENSCAD_BIN")
+        for fn in (openscad.find_openscad, openscad.version, openscad.fast_flags, openscad._help_text):
+            fn.cache_clear()

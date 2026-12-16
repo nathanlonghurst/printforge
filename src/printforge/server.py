@@ -32,6 +32,10 @@ Sliders are optional. Add Customizer parameters when the user asks for adjustabl
 
 mcp = MCPServer("printforge", instructions=INSTRUCTIONS, version=__version__)
 
+# Set by http_server when serving over HTTP. A remote URL can leak, so in that
+# mode exports may only go inside the PrintForge folder.
+REMOTE = False
+
 
 def _templates() -> dict[str, dict]:
     out = {}
@@ -236,6 +240,10 @@ async def export_model(
 
     slug = workspace.slugify(name)
     out_dir = Path(folder).expanduser() if folder else workspace.model_dir(slug) / "exports"
+    if REMOTE and folder:
+        root = workspace.home().resolve()
+        if not out_dir.resolve().is_relative_to(root):
+            raise ToolError(f"Over HTTP, exports can only be saved inside {root}. Omit folder to use the default.")
     out_dir.mkdir(parents=True, exist_ok=True)
     files, skipped = [], []
     for fmt in formats:
