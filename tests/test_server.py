@@ -9,7 +9,7 @@ from mcp import Client
 from printforge import workspace
 from printforge.server import mcp
 
-TOOLS = {"read_guide", "get_template", "check_model", "render_preview", "open_viewer", "get_feedback", "export_model"}
+TOOLS = {"read_guide", "get_template", "check_model", "open_viewer", "export_model"}
 MODEL = "w = 20; // [10:40]\ncube([w, 10, 5]);"
 
 
@@ -49,39 +49,30 @@ async def test_check_model_reports_problems_without_erroring():
     async with Client(mcp) as client:
         good = payload(await client.call_tool("check_model", {"source": MODEL, "values": {"w": 25}}))
         assert good["ok"] and good["size_mm"]["x"] == 25.0
-        bad = payload(await client.call_tool("check_model", {"source": "cube(1);\nx = ;"}))
-        assert not bad["ok"] and bad["problems"]
+        bad = await client.call_tool("check_model", {"source": "cube(1);\nx = ;"})
+        report = payload(bad)
+        assert not report["ok"] and report["problems"]
+        assert not [b for b in bad.content if type(b).__name__ == "ImageContent"]  # nothing to show
 
 
 @needs_openscad
-async def test_render_preview_returns_images():
+async def test_check_model_shows_pictures_when_it_builds():
     async with Client(mcp) as client:
-        result = await client.call_tool("render_preview", {"source": MODEL, "views": ["iso", "top"]})
-        assert not result.is_error
+        result = await client.call_tool("check_model", {"source": MODEL})
         kinds = [type(b).__name__ for b in result.content]
-        assert kinds.count("ImageContent") == 2
-        broken = await client.call_tool("render_preview", {"source": "cube(;"})
-        assert broken.is_error
+        assert kinds == ["TextContent", "ImageContent"]  # report first, then the iso picture
+        assert "pictures" in payload(result)
+        three = await client.call_tool("check_model", {"source": MODEL, "views": ["iso", "front", "top"]})
+        assert [type(b).__name__ for b in three.content].count("ImageContent") == 3
+        unknown = await client.call_tool("check_model", {"source": MODEL, "views": ["sideways"]})
+        assert unknown.is_error and "Unknown view" in text(unknown)
 
 
 @needs_openscad
-async def test_feedback_and_export_round_trip(isolated_home):
+async def test_export_with_slider_values(isolated_home):
     async with Client(mcp) as client:
-        unknown = await client.call_tool("get_feedback", {"name": "Block"})
-        assert unknown.is_error and "No model named" in text(unknown)
-
-        slug = workspace.save_model("Block", MODEL)  # what open_viewer does before serving
-        empty = payload(await client.call_tool("get_feedback", {"name": "Block"}))
-        assert empty["has_feedback"] is False and empty["source"] == MODEL
-
-        workspace.save_feedback(slug, {"w": 33}, "a bit wider please")
-        fb = payload(await client.call_tool("get_feedback", {"name": "Block"}))
-        assert fb["new"] and fb["values"] == {"w": 33} and fb["note"] == "a bit wider please"
-        assert fb["source"] == MODEL  # a fresh AI session can edit the shape from here
-        again = payload(await client.call_tool("get_feedback", {"name": "Block"}))
-        assert again["new"] is False
-
-        out = payload(await client.call_tool("export_model", {"name": "Block", "values": fb["values"]}))
+        workspace.save_model("Block", MODEL)  # what open_viewer does before serving
+        out = payload(await client.call_tool("export_model", {"name": "Block", "values": {"w": 33}}))
         assert out["size_mm"]["x"] == 33.0
         files = {p.rsplit(".", 1)[1]: p for p in out["files"]}
         assert set(files) == {"scad", "stl", "3mf"}

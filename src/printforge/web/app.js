@@ -472,22 +472,62 @@ document.getElementById("dl-scad").addEventListener("click", () => triggerDownlo
 document.getElementById("dl-stl").addEventListener("click", () => triggerDownload(downloadUrl("stl")));
 document.getElementById("dl-3mf").addEventListener("click", () => triggerDownload(downloadUrl("3mf")));
 
-feedbackBtn.addEventListener("click", async () => {
-  feedbackBtn.disabled = true;
-  feedbackStatusEl.hidden = true;
-  try {
-    const res = await apiPostJSON("/feedback", { values: currentValues, note: feedbackNoteEl.value });
-    if (!res.ok) throw new Error(`Server returned ${res.status}`);
-    feedbackStatusEl.textContent = "Sent. Go back to your AI app and tell it you’re done.";
-    feedbackStatusEl.className = "note ok";
-    feedbackStatusEl.hidden = false;
-  } catch (err) {
-    feedbackStatusEl.textContent = `Could not send feedback: ${err.message}`;
-    feedbackStatusEl.className = "note err";
-    feedbackStatusEl.hidden = false;
-  } finally {
-    feedbackBtn.disabled = false;
+const feedbackFallbackEl = document.getElementById("feedback-fallback");
+
+function formatValue(v) {
+  if (Array.isArray(v)) return `[${v.join(", ")}]`;
+  if (typeof v === "string") return `"${v}"`;
+  return String(v);
+}
+
+// The message the user pastes into their chat. It carries everything the AI
+// needs (their note and every slider they moved), so the AI can act on it at once.
+function buildFeedbackMessage() {
+  const name = modelMeta?.name || modelMeta?.slug || "the model";
+  const note = feedbackNoteEl.value.trim();
+  const labels = Object.fromEntries((modelMeta?.parameters || []).map((p) => [p.name, p.label || p.name]));
+  const changed = Object.keys(currentValues).filter(
+    (k) => JSON.stringify(currentValues[k]) !== JSON.stringify(defaultValues[k])
+  );
+  const lines = [`PrintForge - changes for "${name}":`];
+  lines.push(note ? note : "(No note - just apply my slider settings.)");
+  lines.push("");
+  if (changed.length) {
+    lines.push("Slider settings I changed:");
+    for (const k of changed) lines.push(`- ${labels[k] || k} (${k}): ${formatValue(currentValues[k])}`);
+  } else {
+    lines.push("Slider settings: unchanged.");
   }
+  return lines.join("\n");
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+feedbackBtn.addEventListener("click", async () => {
+  const message = buildFeedbackMessage();
+  // Copy first, while the click still counts as a user gesture (Safari is strict).
+  const copied = await copyText(message);
+  feedbackFallbackEl.hidden = true;
+  const paste = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘V" : "Ctrl+V";
+  if (copied) {
+    feedbackStatusEl.textContent = `Copied. Now paste it into your chat (${paste}) and press Enter.`;
+    feedbackStatusEl.className = "note ok";
+  } else {
+    feedbackStatusEl.textContent = "Couldn't copy automatically. Select the text below, copy it, and paste it into your chat.";
+    feedbackStatusEl.className = "note err";
+    feedbackFallbackEl.value = message;
+    feedbackFallbackEl.hidden = false;
+    feedbackFallbackEl.focus();
+    feedbackFallbackEl.select();
+  }
+  feedbackStatusEl.hidden = false;
 });
 
 // ---- poll for a new version (AI called open_viewer again) --------------

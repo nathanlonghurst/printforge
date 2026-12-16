@@ -45,11 +45,20 @@ version rather than asking more, unless a must-fit measurement is still missing.
 2. **Start from a template when one is close** (`get_template`). They show the
    structure that works: parameters at the top, modules below, one call at the end.
 3. **`check_model`** after every edit. Fix every item in `problems`; read `hints`.
-4. **`render_preview`** and look. Building is not the same as being right: a
-   legal box is still wrong if they asked for a hook. Use 2-3 views for anything
-   with features on several sides.
-5. **`open_viewer`**, tell the user what to try, and ask them to click
-   "Send to AI" with a note. Then **`get_feedback`**.
+4. **Look at the pictures `check_model` returns** every time it builds. Before
+   you show the user anything, go through what they asked for, point by point,
+   and check each against the picture: how many (two inserts, not one), which
+   way round, what attaches to what, what's open or closed, rough proportions.
+   A legal box is still wrong if they asked for a hook. Ask for `views` like
+   `["iso", "front", "top"]` when a feature could hide behind the default view.
+   If something doesn't match, fix it and check again; don't hand the user a
+   model you can see is wrong.
+5. **`open_viewer`** and tell the user what to try. To ask for changes they
+   write a note, click "Copy for AI" and paste it into the chat. The pasted
+   message starts with `PrintForge - changes for "<name>"` and contains their
+   note and every slider they moved. Act on it right away: edit the .scad (put
+   their slider values in as the new defaults), `check_model`, look again, then
+   `open_viewer` with the same name so their page updates.
 6. **`export_model`** when they're happy. Tell them where the files are.
 
 You don't have to follow this order rigidly, but never show the user a model
@@ -144,7 +153,7 @@ module. A variable assigned twice in one scope keeps only the last value.
 
 - **Sit it on the bed:** the lowest point should be z = 0. Put the largest flat
   face down. After any `rotate()` that turns a side profile upright, check a
-  straight-on view (`render_preview` with `views: ["front", "side"]`): an iso
+  straight-on view (`check_model` with `views: ["front", "side"]`): an iso
   view can hide a model that is floating, sunk below the bed, or upside down.
   `check_model` also warns when the lowest point isn't at z = 0.
 - **Cuts must overshoot.** A hole through a plate of height `h` should start

@@ -2,6 +2,7 @@
 subprocess, so there is no port and no login."""
 
 import asyncio
+import json
 import re
 from importlib import resources
 from pathlib import Path
@@ -24,10 +25,9 @@ First, know what to make. If the user hasn't said what object they want (e.g. "c
 Workflow:
 1. Call read_guide once per conversation before writing any .scad - it has the rules the checker enforces and how to make models that print well.
 2. Optionally start from get_template (some templates have Customizer sliders, some don't).
-3. Write a complete, self-contained .scad file and call check_model. Fix every problem it reports and check again until ok is true.
-4. Call render_preview and look at the picture. If it doesn't look like what the user asked for, fix the geometry.
-5. Call open_viewer so the user can rotate the model, move the sliders and send you a note. Then ask them to click "Send to AI" when done and call get_feedback.
-6. Call export_model to save .scad/.stl/.3mf files the user can print or upload to MakerWorld.
+3. Write a complete, self-contained .scad file and call check_model. Fix every problem it reports and check again until ok is true. When the model builds, check_model also returns pictures of it: look at them and check every requirement the user gave (how many, which way round, what attaches where, rough proportions) before you show it to them. Building is not the same as being right. Ask for extra views (front, side, top...) when a feature could hide behind the default view.
+4. Call open_viewer so the user can rotate the model and try the sliders. Tell them: write what to change, click "Copy for AI" and paste it into this chat. The pasted message contains their note and every slider they changed - act on it directly: edit the .scad (put their slider values in as the new defaults), check_model, look again, and open_viewer with the same name to update their page.
+5. Call export_model to save .scad/.stl/.3mf files the user can print or upload to MakerWorld.
 
 Sliders are optional. Add Customizer parameters when the user asks for adjustable sizes, or when a size, count or text is something they will likely want to tweak. Don't add them to a model that only makes sense at one size.
 """
@@ -107,53 +107,43 @@ def get_template(name: str = "") -> dict:
 
 
 @mcp.tool()
-async def check_model(source: str, values: dict | None = None) -> dict:
-    """Validate a .scad file and build it with OpenSCAD.
+async def check_model(source: str, values: dict | None = None, views: list[str] | None = None) -> list:
+    """Validate a .scad file, build it with OpenSCAD, and show you pictures of it.
 
     Args:
         source: the complete .scad file.
         values: optional parameter overrides, e.g. {"width": 40}, applied before building.
+        views: pictures to return when it builds: up to 3 of "iso" (default), "front",
+            "back", "side", "top", "bottom".
 
-    Returns ok, problems (each must be fixed before the model is usable), hints
-    (printability and MakerWorld advice, never blocking), the Customizer parameters
-    found, the size in mm, and the build time. On a build error, source_excerpt shows
-    the numbered lines around the error. Call again after every fix until ok is true."""
-    return (await _check(source, values)).to_dict()
-
-
-@mcp.tool()
-async def render_preview(source: str, values: dict | None = None, views: list[str] | None = None) -> list:
-    """Render pictures of the model so you can see whether it looks like what the user asked for.
-
-    Args:
-        source: the complete .scad file.
-        values: optional parameter overrides.
-        views: up to 3 of "iso" (default), "front", "back", "side", "top", "bottom".
-
-    A model can build without errors and still be the wrong shape; look at the picture
-    and fix the geometry if it doesn't match the request."""
-    _require_openscad()
-    views = (views or ["iso"])[:3]
+    Returns a JSON report first: ok, problems (each must be fixed before the model is
+    usable), hints (printability and MakerWorld advice, never blocking), the Customizer
+    parameters found, the size in mm and the build time. On a build error,
+    source_excerpt shows the numbered lines around the error. Call again after every
+    fix until ok is true. When ok, the pictures follow: compare them with what the user
+    asked for, because a model can build and still be the wrong shape."""
+    views = list(dict.fromkeys(views or ["iso"]))[:3]
     bad = [v for v in views if v not in openscad.CAMERA_VIEWS]
     if bad:
         raise ToolError(f"Unknown view(s) {bad}. Use: {', '.join(openscad.CAMERA_VIEWS)}")
-    try:
-        source = params.apply_values(source, values)
-    except params.ParamError as exc:
-        raise ToolError(str(exc)) from exc
-    report = await asyncio.to_thread(check_mod.check, source, None)
-    if not report.ok:
-        raise ToolError("The model does not build, so there is nothing to show:\n- " + "\n- ".join(report.problems))
+    report = await _check(source, values)
+    data = report.to_dict()
+    if not report.ok or not report.stl:
+        return [json.dumps(data, indent=1)]
     images: list = []
     for view in views:
         try:
-            result = await asyncio.to_thread(openscad.render_png, source, view)
+            png = await asyncio.to_thread(openscad.render_mesh_png, report.stl, view)
         except openscad.BuildError as exc:
-            raise ToolError(f"The model builds, but the {view} picture failed: {exc}\n{exc.stderr[-800:]}") from exc
-        images.append(Image(data=result.data, format="png"))
-    size = report.size_mm or {}
-    images.append(f"Views: {', '.join(views)}. Size: {size.get('x')} x {size.get('y')} x {size.get('z')} mm.")
-    return images
+            data.setdefault("hints", []).append(f"The {view} picture could not be drawn ({exc}). The model itself is fine.")
+            continue
+        images.append(Image(data=png, format="png"))
+    if images:
+        data["pictures"] = (
+            f"{len(images)} picture(s) follow ({', '.join(views)}). Before showing the user, check them "
+            "against each thing they asked for: count, orientation, what attaches where, proportions."
+        )
+    return [json.dumps(data, indent=1), *images]
 
 
 @mcp.tool()
@@ -161,8 +151,10 @@ async def open_viewer(name: str, source: str) -> dict:
     """Save the model and open it in the PrintForge viewer in the user's browser.
 
     The viewer shows the model in 3D with a slider for each Customizer parameter. When
-    the user moves a slider, the model rebuilds. They can type a note and click
-    "Send to AI"; read it with get_feedback. Opening the same name again updates the page.
+    the user moves a slider, the model rebuilds. They write what to change, click
+    "Copy for AI" and paste the message into the chat: it contains their note and the
+    slider values they changed, so act on it directly. Opening the same name again
+    updates their page.
 
     Args:
         name: a short model name, e.g. "Wall hook". Also names the folder in ~/PrintForge.
@@ -178,36 +170,8 @@ async def open_viewer(name: str, source: str) -> dict:
         "url": url,
         "folder": str(workspace.model_dir(slug)),
         "parameters": len(report.parameters),
-        "tell_the_user": "The model is open in your browser. Turn it around, try the sliders, "
-        "and click \"Send to AI\" with a note when you're ready.",
-    }
-
-
-@mcp.tool()
-def get_feedback(name: str) -> dict:
-    """Read what the user sent from the viewer: their slider values, their note, and
-    the model's current .scad source.
-
-    Returns has_feedback false if they haven't clicked "Send to AI" yet. new is true
-    the first time you read a given message. To apply only their slider values, pass
-    them as `values` to export_model (no source needed). If the note asks for a change
-    to the shape, edit the returned source, check_model it, then open_viewer again."""
-    slug = workspace.slugify(name)
-    source = workspace.load_source(slug)
-    if source is None:
-        known = [m.get("name") for m in workspace.list_models()[:10]]
-        raise ToolError(f"No model named {name!r}. Recent models: {', '.join(map(str, known)) or 'none'}")
-    data = workspace.load_feedback(slug)
-    if data is None:
-        return {"has_feedback": False, "note": "The user hasn't sent anything from the viewer yet.", "source": source}
-    return {
-        "has_feedback": True,
-        "new": not data.get("read"),
-        "values": data.get("values", {}),
-        "note": data.get("note", ""),
-        "for_model_version": data.get("model_version"),
-        "current_model_version": workspace.load_meta(slug).get("version"),
-        "source": source,
+        "tell_the_user": "The model is open in your browser. Turn it around and try the sliders. "
+        "To ask for changes, write them in the box, click \"Copy for AI\" and paste it here.",
     }
 
 
@@ -224,7 +188,7 @@ async def export_model(
     Args:
         name: the model name (same as open_viewer).
         source: the .scad file. Omit to use the last one sent to open_viewer.
-        values: parameter values to bake in as the new defaults (e.g. from get_feedback).
+        values: parameter values to bake in as the new defaults (e.g. the slider values the user pasted).
         formats: any of "scad", "stl", "3mf", "png". Default ["scad", "stl", "3mf"].
         folder: where to save. Default ~/PrintForge/<name>/exports.
 

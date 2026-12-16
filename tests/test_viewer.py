@@ -118,24 +118,6 @@ def test_render_out_of_range_is_422():
     assert data["problems"]
 
 
-def test_feedback_roundtrip():
-    slug = workspace.save_model("Test cube", MODEL_SOURCE)
-    base = viewer.ensure_running()
-    token = viewer._token
-    status, body, _ = _post(
-        f"{base}/api/m/{slug}/feedback",
-        {"values": {"width": 25}, "note": "make it rounder"},
-        token=token,
-    )
-    assert status == 200
-    assert json.loads(body)["ok"] is True
-
-    feedback = workspace.load_feedback(slug, mark_read=False)
-    assert feedback is not None
-    assert feedback["note"] == "make it rounder"
-    assert feedback["values"] == {"width": 25}
-
-
 def test_wrong_token_is_403():
     slug = workspace.save_model("Test cube", MODEL_SOURCE)
     base = viewer.ensure_running()

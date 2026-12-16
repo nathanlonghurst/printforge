@@ -77,11 +77,12 @@
         </section>
 
         <section class="card" id="feedback-box">
-          <div class="card-head"><h2>Send to AI</h2></div>
-          <p class="muted small">Sends your current settings and a note back to the AI.</p>
-          <textarea id="feedback-note" class="field" rows="4" maxlength="4000" placeholder="What should change? (optional)"></textarea>
-          <button id="feedback-btn" type="button" class="btn primary">Send to AI</button>
+          <div class="card-head"><h2>Ask for changes</h2></div>
+          <p class="muted small">Write what to change, copy it, and paste it into your chat. Your slider settings come along.</p>
+          <textarea id="feedback-note" class="field" rows="4" maxlength="4000" placeholder="e.g. Make it 10 mm taller and remove the holes"></textarea>
+          <button id="feedback-btn" type="button" class="btn primary">Copy for AI</button>
           <p id="feedback-status" class="note" hidden></p>
+          <textarea id="feedback-fallback" class="field" rows="6" readonly hidden></textarea>
         </section>
       </aside>
     </main>

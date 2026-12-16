@@ -4,9 +4,8 @@ PrintForge is an MCP server that lets an AI app design, check, preview and
 export 3D-printable OpenSCAD models, running entirely on your own machine.
 Point Claude Desktop, Claude Code, Cursor or any other MCP client at it, and
 the AI can write `.scad` code, validate and build it with the real OpenSCAD
-program, render pictures to check the geometry looks right, open an
-interactive 3D viewer with sliders in your browser, read back feedback you
-send from that viewer, and export print-ready `.scad` / `.stl` / `.3mf` files
+program, see pictures of every build to check it looks right, open an
+interactive 3D viewer with sliders in your browser, and export print-ready `.scad` / `.stl` / `.3mf` files
 — including files that work with MakerWorld's Customizer.
 
 **Just want to use it?** Go to **https://printforge.nathan-longhurst.com/**:
@@ -112,16 +111,14 @@ saved inside the PrintForge folder.
 `printforge --http` without `--tunnel` serves on `http://127.0.0.1:8790/mcp/<secret>`
 for local clients, or for your own tunnel or reverse proxy.
 
-## The 7 tools
+## The 5 tools
 
 | Tool | What it does |
 | --- | --- |
 | `read_guide` | The modeling guide: rules the checker enforces, Customizer tips, printability advice |
 | `get_template(name="")` | List starter `.scad` templates, or fetch one by name |
-| `check_model(source, values?)` | Validate and build a model with OpenSCAD; reports problems, hints, size, parameters |
-| `render_preview(source, values?, views?)` | Render pictures (iso/front/back/side/top/bottom) so the AI can see the shape |
+| `check_model(source, values?, views?)` | Validate and build a model with OpenSCAD; reports problems, hints, size, parameters, plus pictures (iso/front/back/side/top/bottom) so the AI sees what it built |
 | `open_viewer(name, source)` | Save the model and open it in the local 3D viewer, with sliders for any Customizer parameters |
-| `get_feedback(name)` | Read back the values and note you sent from the viewer with "Send to AI" |
 | `export_model(name, source?, values?, formats?, folder?)` | Save print-ready `.scad` / `.stl` / `.3mf` / `.png` files |
 
 ## The viewer
@@ -129,13 +126,14 @@ for local clients, or for your own tunnel or reverse proxy.
 `open_viewer` starts a small local web server on `127.0.0.1` (a free port,
 chosen automatically) and opens your browser to a page showing the model in
 3D. Drag to rotate, move any Customizer sliders to rebuild the model through
-your installed OpenSCAD, type a note, and click "Send to AI" — the AI can
-then read your values and note with `get_feedback`.
+your installed OpenSCAD, write what to change, and click "Copy for AI". Paste
+it into your chat: the message carries your note and every slider you moved,
+so the AI acts on it straight away.
 
 ## Where files go
 
 Models live under `~/PrintForge/<model-name>/` — the current source, every
-saved version, feedback from the viewer, and anything from `export_model`.
+saved version, and anything from `export_model`.
 Override the location with the `PRINTFORGE_HOME` environment variable.
 
 ## Templates

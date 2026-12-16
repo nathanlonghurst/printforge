@@ -62,29 +62,6 @@ def load_source(slug: str) -> str | None:
     return path.read_text(encoding="utf8") if path.exists() else None
 
 
-def save_feedback(slug: str, values: dict, note: str) -> dict:
-    meta = load_meta(slug)
-    feedback = {
-        "values": values,
-        "note": note.strip()[:4000],
-        "sent_at": time.time(),
-        "model_version": meta.get("version"),
-        "read": False,
-    }
-    _write_json(model_dir(slug) / "feedback.json", feedback)
-    return feedback
-
-
-def load_feedback(slug: str, mark_read: bool = True) -> dict | None:
-    path = model_dir(slug) / "feedback.json"
-    if not path.exists():
-        return None
-    data = json.loads(path.read_text(encoding="utf8"))
-    if mark_read and not data.get("read"):
-        _write_json(path, {**data, "read": True})
-    return data
-
-
 def list_models() -> list[dict]:
     out = []
     for meta_path in sorted(home().glob("*/meta.json")):

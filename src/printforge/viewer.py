@@ -1,6 +1,6 @@
 """Local HTTP viewer: a single-process stdlib server on 127.0.0.1 that shows a
 model in 3D, rebuilds it through OpenSCAD when the user moves a slider, and
-lets them send feedback back to the AI.
+lets them copy a change request for the AI.
 
 Contract the MCP server relies on:
 
@@ -223,8 +223,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(400, {"ok": False, "error": "Invalid JSON body."})
             if action == "render":
                 return self._api_render(slug, body)
-            if action == "feedback":
-                return self._api_feedback(slug, body)
         self._send_json(404, {"ok": False, "error": "Unknown endpoint."})
 
     def _api_get_model(self, slug: str) -> None:
@@ -268,12 +266,6 @@ class Handler(BaseHTTPRequestHandler):
         except openscad.OpenSCADNotFound as exc:
             return self._send_json(500, {"ok": False, "error": str(exc)})
         self._send_bytes(200, cached, "model/stl")
-
-    def _api_feedback(self, slug: str, body: dict) -> None:
-        values = body.get("values") or {}
-        note = body.get("note") or ""
-        workspace.save_feedback(slug, values, note)
-        self._send_json(200, {"ok": True})
 
     def _api_download(self, slug: str, fmt: str, values_raw: str) -> None:
         source = workspace.load_source(slug)

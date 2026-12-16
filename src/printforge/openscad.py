@@ -190,6 +190,33 @@ def build(source: str, fmt: str = "stl", timeout: float = DEFAULT_TIMEOUT) -> Bu
     return _run(source, f".{fmt}", [], timeout)
 
 
+def render_mesh_png(stl: bytes, view: str = "iso", size: int = 512, timeout: float = DEFAULT_TIMEOUT) -> bytes:
+    """Picture of an already-built mesh. Much cheaper than render_png on a heavy
+    model, because OpenSCAD only has to draw the triangles, not rebuild them."""
+    camera = CAMERA_VIEWS.get(view, CAMERA_VIEWS["iso"])
+    exe = find_openscad()
+    with tempfile.TemporaryDirectory(prefix="printforge-") as tmp:
+        Path(tmp, "mesh.stl").write_bytes(stl)
+        src = Path(tmp) / "view.scad"
+        src.write_text('import("mesh.stl");\n', encoding="utf8")
+        out = Path(tmp) / "out.png"
+        cmd = [exe, *fast_flags(), "--render", f"--imgsize={size},{size}", "--autocenter", "--viewall",
+               "--colorscheme=Tomorrow", f"--camera={camera}", "-o", str(out), str(src)]
+        if _needs_virtual_display():
+            cmd = ["xvfb-run", "-a", *cmd]
+        for _ in range(CRASH_RETRIES + 1):
+            try:
+                proc = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=tmp)
+            except subprocess.TimeoutExpired as exc:
+                raise BuildError(f"Drawing the {view} picture took longer than {timeout:g}s.") from exc
+            if not _crashed(proc.returncode):
+                break
+        if proc.returncode != 0 or not out.exists() or out.stat().st_size == 0:
+            stderr = (proc.stdout + proc.stderr).decode("utf8", errors="replace")
+            raise BuildError(f"OpenSCAD could not draw the {view} picture (exit code {proc.returncode}).", stderr=stderr)
+        return out.read_bytes()
+
+
 def render_png(source: str, view: str = "iso", size: int = 640, timeout: float = DEFAULT_TIMEOUT) -> BuildResult:
     camera = CAMERA_VIEWS.get(view, CAMERA_VIEWS["iso"])
     extra = [

@@ -25,8 +25,9 @@ with a fixed OpenAI loop). Negatune is read-only reference: never edit it.
    parameters and some without**, all MakerWorld (Bambu Lab) compatible. The AI
    adds parameters when the user asks or when it judges they help.
 4. **Viewer:** a local page served by the MCP server on 127.0.0.1. Sliders
-   rebuild through the installed OpenSCAD; "Send to AI" stores the user's
-   values and note for `get_feedback`.
+   rebuild through the installed OpenSCAD; "Copy for AI" copies the user's note
+   and changed slider values for them to paste into the chat (no extra tool call;
+   the owner rejected a get_feedback round trip).
 5. **Install:** release zip on GitHub **and PyPI**, so it's one line:
    `uvx printforge`. The owner has a PyPI account; use PyPI Trusted Publishing
    from GitHub Actions (no token in the repo). The owner must add the trusted
@@ -52,7 +53,7 @@ src/printforge/
   diagnose.py    stderr -> fatal warnings + "Fix:" advice + numbered excerpt
   stl.py         facet count + bounding box
   scadtext.py    strip comments/strings, brace depth
-  workspace.py   ~/PrintForge/<slug>/ (PRINTFORGE_HOME overrides): source, versions, feedback.json
+  workspace.py   ~/PrintForge/<slug>/ (PRINTFORGE_HOME overrides): source, versions
   viewer.py      local HTTP viewer (sub-agent: viewer)
   web/           viewer page (Geist look, plain CSS) + vendor/ (three.js, Geist fonts)
                  vendor/ comes from scripts/vendor_web.py (pinned npm versions + sha512);
@@ -68,11 +69,12 @@ tests/
 .github/workflows/  ci.yml, release.yml (sub-agent: setup)
 ```
 
-## The 7 tools
+## The 5 tools
 
-`read_guide`, `get_template(name="")`, `check_model(source, values?)`,
-`render_preview(source, values?, views?)`, `open_viewer(name, source)`,
-`get_feedback(name)`, `export_model(name, source?, values?, formats?, folder?)`.
+`read_guide`, `get_template(name="")`, `check_model(source, values?, views?)`
+(returns the JSON report, then pictures of the built mesh so the AI always sees
+what it made), `open_viewer(name, source)`,
+`export_model(name, source?, values?, formats?, folder?)`.
 
 ## Contracts between parts
 
@@ -84,7 +86,7 @@ tests/
   `[{value,label}]`), `bool`, `text` (max_length), `vector`. Skip `hidden`.
 - `params.apply_values(source, {name: value}) -> source`; raises `ParamError`.
 - `workspace.save_model(name, source) -> slug`, `load_source(slug)`,
-  `load_meta(slug)`, `save_feedback(slug, values, note)`, `load_feedback(slug)`.
+  `load_meta(slug)`.
 - `viewer.open_model(slug, open_browser=True) -> url`. Starts the server once
   (daemon thread, 127.0.0.1, free port) and returns the page URL.
 - Template files start with `// title: ...`, `// description: ...`,
@@ -121,7 +123,7 @@ Known gaps:
 - Never tested on MakerWorld itself or printed. MakerWorld may run OpenSCAD 2021.01; templates
   build on 2021.01 (Ubuntu CI), but AI-written models are checked with the local OpenSCAD.
   Idea: a check that flags post-2021.01 features.
-- Windows: render_preview failed on GitHub's headless runner (no GPU); unverified on a real PC.
+- Windows: PNG pictures failed on GitHub's headless runner (no GPU); unverified on a real PC.
 - ChatGPT/claude.ai connector flow not yet tried by a person; Cloudflare quick-tunnel names
   currently take minutes to resolve (PrintForge waits for DNS before showing the link).
 - No overhang/support check.
