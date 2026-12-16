@@ -1,6 +1,6 @@
 # PrintForge installer for Windows.
 #
-#   powershell -ExecutionPolicy ByPass -c "irm https://nathanlonghurst.github.io/printforge/install.ps1 | iex"
+#   powershell -ExecutionPolicy ByPass -c "irm https://printforge.nathan-longhurst.com/install.ps1 | iex"
 #
 # Installs what PrintForge needs (uv, OpenSCAD, and cloudflared if you use
 # ChatGPT), connects it to Claude Desktop, and on request puts a
@@ -132,6 +132,6 @@ if ($launcher) {
     Say ""
     Say "ChatGPT:         double-click `"PrintForge for ChatGPT`" on your Desktop, wait for"
     Say "                 the link (it is copied for you), then add it in ChatGPT."
-    Say "                 Steps: https://nathanlonghurst.github.io/printforge/#chatgpt"
+    Say "                 Steps: https://printforge.nathan-longhurst.com/#chatgpt"
 }
 Say ""

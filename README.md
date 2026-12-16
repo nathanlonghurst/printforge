@@ -9,7 +9,7 @@ interactive 3D viewer with sliders in your browser, read back feedback you
 send from that viewer, and export print-ready `.scad` / `.stl` / `.3mf` files
 — including files that work with MakerWorld's Customizer.
 
-**Just want to use it?** Go to **https://nathanlonghurst.github.io/printforge/**:
+**Just want to use it?** Go to **https://printforge.nathan-longhurst.com/**:
 one copy-paste (Mac/Linux) or one download (Windows) installs everything and
 connects Claude Desktop, with optional ChatGPT support.
 

@@ -60,7 +60,7 @@ src/printforge/
   cli.py         `printforge` (stdio server), `--http [--tunnel]`, `setup`, `doctor`
   http_server.py Streamable HTTP mode + cloudflared tunnel
   guide.md       what the AI reads via read_guide
-docs/            GitHub Pages site (nathanlonghurst.github.io/printforge): index.html landing
+docs/            GitHub Pages site (printforge.nathan-longhurst.com/): index.html landing
                  page, install.sh (Mac/Linux), install.ps1 + Install-PrintForge.bat (Windows).
                  Tested on fresh runners by .github/workflows/installer.yml.
   templates/     *.scad starter models (sub-agent: templates)

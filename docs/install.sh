@@ -1,7 +1,7 @@
 #!/bin/sh
 # PrintForge installer for macOS and Linux.
 #
-#   curl -LsSf https://nathanlonghurst.github.io/printforge/install.sh | sh
+#   curl -LsSf https://printforge.nathan-longhurst.com/install.sh | sh
 #
 # Installs what PrintForge needs (uv, OpenSCAD, and cloudflared if you use
 # ChatGPT), connects it to Claude Desktop, and on request puts a
@@ -152,6 +152,6 @@ if [ "$want_chatgpt" = y ]; then
   say ""
   say "ChatGPT:         double-click \"$(basename "$launcher")\" on your Desktop,"
   say "                 wait for the link (it is copied for you), then add it in ChatGPT."
-  say "                 Steps: https://nathanlonghurst.github.io/printforge/#chatgpt"
+  say "                 Steps: https://printforge.nathan-longhurst.com/#chatgpt"
 fi
 say ""
