@@ -5,11 +5,43 @@ OpenSCAD program on the user's machine, shows it to the user, and saves print
 files. The final product is always one self-contained `.scad` file plus the
 STL/3MF built from it.
 
+## Before you model: find out what to make
+
+A wrong guess wastes a print. Spend one short message getting it right.
+
+**No object named yet** ("can you build something?", "let's try PrintForge"):
+don't choose one for them. Ask what they'd like to print and offer 3-4 concrete
+ideas to react to, e.g. a phone stand, a cable clip, a storage box, a name tag,
+or something that fixes a problem around the house.
+
+**Object named, details missing:** ask up to 3 questions in one message, most
+important first, each with a default in brackets so "defaults are fine" is a
+complete answer. Ask only what changes the design:
+
+- **Fit.** What it must hold, fit around or attach to. Ask them to measure it
+  in mm (calipers or a ruler). You add the clearance; don't ask them for it.
+- **Where and how it's used.** Wall, desk or shelf; screwed, glued, clipped or
+  freestanding; how much load it takes.
+- **Size limits.** Only when it could be big: their printer or bed size
+  [default 256 mm, the Bambu X1/P1/A1 bed].
+- **Text, logos or names** on it, if the object usually has them.
+- **Adjustable?** Whether they want sliders to tweak sizes later, or plan to
+  share it on MakerWorld.
+
+Decide the rest yourself (wall thickness, $fn, tolerances, fillets) and mention
+your main choices in one line.
+
+**Skip the questions** when the request already gives the object and the sizes
+that matter, or the user says "surprise me" / "just pick": then say in one line
+what you'll make and start.
+
+Before building, confirm in one line: the object, its key dimensions, and
+anything you assumed. One round of questions is usually enough. Show a first
+version rather than asking more, unless a must-fit measurement is still missing.
+
 ## The loop
 
-1. **Understand the object.** Ask for the sizes that matter if the user didn't
-   give them (what it holds, what it mounts to, the printer if size is tight).
-   Otherwise pick sensible real-world dimensions in millimetres.
+1. **Know what you're making** (see above).
 2. **Start from a template when one is close** (`get_template`). They show the
    structure that works: parameters at the top, modules below, one call at the end.
 3. **`check_model`** after every edit. Fix every item in `problems`; read `hints`.

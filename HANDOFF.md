@@ -126,4 +126,9 @@ Known gaps:
   currently take minutes to resolve (PrintForge waits for DNS before showing the link).
 - No overhang/support check.
 
+Unreleased on main: the AI asks what to build before designing (server INSTRUCTIONS, guide.md
+"Before you model", get_template/read_guide descriptions). Checked with headless Claude: a vague
+request gets a question + ideas and no tool calls; "headphone hook" gets 3 questions with
+defaults; a fully specified cube is built straight away. Release as 0.2.1 when the owner says.
+
 Next: owner tests from the landing page on a clean machine; then the items above.

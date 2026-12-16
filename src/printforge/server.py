@@ -19,6 +19,8 @@ META_RE = re.compile(r"^//\s*(title|description|tags):\s*(.+?)\s*$", re.IGNORECA
 INSTRUCTIONS = """\
 PrintForge turns OpenSCAD (.scad) code into 3D print files on the user's own machine.
 
+First, know what to make. If the user hasn't said what object they want (e.g. "can you build something?"), don't pick one yourself: ask what they'd like to print and offer 3-4 quick ideas. If they named an object but sizes that matter are missing (what it must fit, hold or mount to), ask up to 3 short questions in one message, each with a suggested default, so they can reply "defaults are fine". Don't call any other PrintForge tool until you know what you're making. Skip the questions when the request is already specific, or they say "surprise me" / "just pick".
+
 Workflow:
 1. Call read_guide once per conversation before writing any .scad - it has the rules the checker enforces and how to make models that print well.
 2. Optionally start from get_template (some templates have Customizer sliders, some don't).
@@ -79,7 +81,8 @@ def _resolve_source(name: str, source: str | None) -> str:
 def read_guide() -> str:
     """The PrintForge guide for writing .scad files: the rules check_model enforces,
     how to declare optional Customizer sliders, how to read build errors, and tips for
-    models that print well and work on MakerWorld. Read it once before writing a model."""
+    models that print well and work on MakerWorld. Read it once before writing a model.
+    It starts with how to find out what the user wants before you design anything."""
     return GUIDE
 
 
@@ -90,7 +93,10 @@ def get_template(name: str = "") -> dict:
     Call with no name to list templates (name, title, description, has_parameters).
     Call with a name to get its full .scad source. Templates are complete, checked,
     MakerWorld-compatible files: use one as a starting point, or as an example of good
-    structure. Some have Customizer sliders and some are fixed models."""
+    structure. Some have Customizer sliders and some are fixed models.
+
+    Use templates for a model the user asked for. If they haven't said what to make,
+    ask them first (you can mention template titles as ideas) instead of picking one."""
     templates = _templates()
     if not name:
         return {"templates": [{k: v for k, v in t.items() if k != "source"} for t in templates.values()]}
