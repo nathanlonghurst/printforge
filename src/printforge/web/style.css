@@ -204,6 +204,9 @@ html, body {
 
 .status[data-state="error"] .dot { background: var(--red); }
 
+/* Only shown while it has something to say: building, or a failed build. */
+.status[data-state="idle"] { display: none; }
+
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
