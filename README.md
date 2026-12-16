@@ -1,0 +1,167 @@
+# PrintForge
+
+PrintForge is an MCP server that lets an AI app design, check, preview and
+export 3D-printable OpenSCAD models, running entirely on your own machine.
+Point Claude Desktop, Claude Code, Cursor or any other MCP client at it, and
+the AI can write `.scad` code, validate and build it with the real OpenSCAD
+program, render pictures to check the geometry looks right, open an
+interactive 3D viewer with sliders in your browser, read back feedback you
+send from that viewer, and export print-ready `.scad` / `.stl` / `.3mf` files
+— including files that work with MakerWorld's Customizer.
+
+> Installing with an AI agent? Point it at
+> [INSTALL-FOR-AGENTS.md](INSTALL-FOR-AGENTS.md).
+
+## Requirements
+
+- [OpenSCAD](https://openscad.org/downloads.html) installed and on your PATH
+  (or set `OPENSCAD_BIN`).
+- [uv](https://docs.astral.sh/uv/) (recommended), or Python 3.11+.
+
+## Quick start
+
+```
+uvx printforge setup
+```
+
+This installs OpenSCAD if it's missing (with your permission), configures
+Claude Desktop / Claude Code / Cursor, and checks that everything works.
+
+Prefer to do it by hand? See the manual config snippets below.
+
+### Claude Desktop (manual)
+
+Add this to your `claude_desktop_config.json` (macOS:
+`~/Library/Application Support/Claude/claude_desktop_config.json`, Windows:
+`%APPDATA%\Claude\claude_desktop_config.json`, Linux:
+`~/.config/Claude/claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "printforge": {
+      "command": "uvx",
+      "args": ["printforge"]
+    }
+  }
+}
+```
+
+Restart Claude Desktop afterwards.
+
+### Claude Code (manual)
+
+```
+claude mcp add printforge -- uvx printforge
+```
+
+### Cursor (manual)
+
+Add the same shape to `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "printforge": {
+      "command": "uvx",
+      "args": ["printforge"]
+    }
+  }
+}
+```
+
+## Which apps work
+
+| App | Status |
+| --- | --- |
+| Claude Desktop | Works, including on the free plan |
+| Claude Code | Works (`claude mcp add`) |
+| Cursor | Works |
+| Other stdio MCP clients | Should work — PrintForge speaks standard MCP over stdio |
+| ChatGPT | Not yet — planned. Needs a paid ChatGPT plan and a remote `https` server; PrintForge currently only ships the local stdio server. |
+
+## The 7 tools
+
+| Tool | What it does |
+| --- | --- |
+| `read_guide` | The modeling guide: rules the checker enforces, Customizer tips, printability advice |
+| `get_template(name="")` | List starter `.scad` templates, or fetch one by name |
+| `check_model(source, values?)` | Validate and build a model with OpenSCAD; reports problems, hints, size, parameters |
+| `render_preview(source, values?, views?)` | Render pictures (iso/front/back/side/top/bottom) so the AI can see the shape |
+| `open_viewer(name, source)` | Save the model and open it in the local 3D viewer, with sliders for any Customizer parameters |
+| `get_feedback(name)` | Read back the values and note you sent from the viewer with "Send to AI" |
+| `export_model(name, source?, values?, formats?, folder?)` | Save print-ready `.scad` / `.stl` / `.3mf` / `.png` files |
+
+## The viewer
+
+`open_viewer` starts a small local web server on `127.0.0.1` (a free port,
+chosen automatically) and opens your browser to a page showing the model in
+3D. Drag to rotate, move any Customizer sliders to rebuild the model through
+your installed OpenSCAD, type a note, and click "Send to AI" — the AI can
+then read your values and note with `get_feedback`.
+
+## Where files go
+
+Models live under `~/PrintForge/<model-name>/` — the current source, every
+saved version, feedback from the viewer, and anything from `export_model`.
+Override the location with the `PRINTFORGE_HOME` environment variable.
+
+## Templates
+
+PrintForge ships several starter `.scad` templates, all MakerWorld (Bambu
+Lab) compatible. Some have Customizer sliders for things like size or text;
+others are fixed-size models. Ask the AI to list them (`get_template`) or
+just describe what you want and let it write from scratch.
+
+## Troubleshooting
+
+**OpenSCAD not found.** Install it from
+<https://openscad.org/downloads.html> (macOS:
+`brew install --cask openscad@snapshot` — the stable `openscad` cask is
+disabled in Homebrew). If it's installed somewhere unusual, set the
+`OPENSCAD_BIN` environment variable to the full path of the OpenSCAD binary.
+
+**Not sure what's wrong?** Run:
+
+```
+uvx printforge doctor
+```
+
+It reports the PrintForge and Python versions, whether OpenSCAD was found
+(and whether it has the fast Manifold backend), a test build, a test PNG
+render, where your models folder is, and which AI app configs already know
+about PrintForge. Add `--json` for machine-readable output.
+
+## Development
+
+```
+uv sync
+uv run pytest
+```
+
+Try a local checkout without publishing anything. `--local` registers it as
+**`printforge-dev`**, next to the published `printforge` entry, so you can keep
+both and compare:
+
+```
+uv run printforge setup --local "$(pwd)"
+```
+
+or by hand for Claude Code:
+
+```
+claude mcp add --scope user printforge-dev -- uv --directory "$(pwd)" run printforge
+```
+
+Edits to the checkout take effect the next time the AI app starts the server
+(restart Claude Desktop, or start a new Claude Code session).
+
+The viewer's third-party files (three.js and the Geist fonts) are committed under
+`src/printforge/web/vendor/` and ship inside the package, so installing
+PrintForge downloads nothing extra. To re-create or upgrade them from pinned npm
+versions (checked by sha512):
+
+```
+uv run python scripts/vendor_web.py          # fetch and write
+uv run python scripts/vendor_web.py --check  # verify, as CI does
+```

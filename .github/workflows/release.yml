@@ -1,0 +1,149 @@
+# Release workflow — triggered by pushing a tag like `v0.1.0`.
+#
+# One-time setup needed on pypi.org before the `pypi` job can work (owner
+# action, not something this workflow can do for itself):
+#   1. Create the `printforge` project on PyPI (or it's created automatically
+#      on first Trusted Publishing release — either way, you configure the
+#      publisher on pypi.org).
+#   2. On pypi.org, under the project's "Publishing" settings (or, for a
+#      brand new project, https://pypi.org/manage/account/publishing/), add a
+#      trusted publisher with:
+#        Owner:        nathanlonghurst
+#        Repository:   printforge
+#        Workflow:     release.yml
+#        Environment:  pypi
+#   3. In the GitHub repo, create an environment named `pypi` (Settings ->
+#      Environments). No secrets/tokens are needed - this workflow
+#      authenticates via OIDC (id-token: write), not a PyPI API token.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          python-version: "3.13"
+
+      - name: Install OpenSCAD
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openscad xvfb
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Run tests
+        run: uv run pytest -q
+
+      - name: Run doctor
+        run: uv run printforge doctor
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          python-version: "3.13"
+
+      - name: Check tag matches pyproject version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PYPROJECT_VERSION="$(uv run --with tomli python -c "import tomli; print(tomli.load(open('pyproject.toml','rb'))['project']['version'])")"
+          echo "tag=$TAG_VERSION pyproject=$PYPROJECT_VERSION"
+          if [ "$TAG_VERSION" != "$PYPROJECT_VERSION" ]; then
+            echo "::error::Tag version ($TAG_VERSION) does not match pyproject.toml version ($PYPROJECT_VERSION)"
+            exit 1
+          fi
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Build release zip
+        run: ./scripts/build_release.sh
+
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download dist artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*.zip
+          body: |
+            ## Install
+
+            With [uv](https://docs.astral.sh/uv/) (recommended):
+
+            ```
+            uvx printforge setup
+            ```
+
+            With pip:
+
+            ```
+            pip install printforge
+            printforge setup
+            ```
+
+            Or download `printforge-*.zip` below, unzip it, and run:
+
+            ```
+            uv run --directory printforge-* printforge setup
+            ```
+
+            See README.md and INSTALL-FOR-AGENTS.md in the zip (or in the
+            repo) for details and troubleshooting.
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - name: Download dist artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Remove release zip before publishing to PyPI
+        run: rm -f dist/*.zip
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

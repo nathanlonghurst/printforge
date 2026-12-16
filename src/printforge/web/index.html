@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PrintForge viewer</title>
+<link rel="preload" href="/static/vendor/geist/geist-400.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/static/style.css" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "/static/vendor/three/three.module.js",
+    "three/addons/loaders/STLLoader.js": "/static/vendor/three/STLLoader.js",
+    "three/addons/controls/OrbitControls.js": "/static/vendor/three/OrbitControls.js"
+  }
+}
+</script>
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <rect x="3" y="14" width="18" height="6" rx="1.5" fill="currentColor" />
+          <rect x="6" y="9" width="12" height="4" rx="1.2" fill="currentColor" opacity="0.6" />
+          <rect x="9" y="4" width="6" height="4" rx="1" fill="currentColor" opacity="0.3" />
+        </svg>
+        <span class="brand-name">PrintForge</span>
+      </div>
+      <span class="slash" aria-hidden="true">/</span>
+      <h1 id="model-name">Loading…</h1>
+      <div class="topbar-right">
+        <span id="status" class="status" data-state="idle">
+          <span class="dot"></span><span id="status-text">Ready</span>
+        </span>
+      </div>
+    </header>
+
+    <main id="layout">
+      <section id="viewer-pane">
+        <div id="viewer-container">
+          <div id="spinner" class="spinner" hidden></div>
+          <div class="viewer-overlay bottom-left">
+            <span id="model-size" class="badge mono" hidden></span>
+          </div>
+          <div class="viewer-overlay bottom-right">
+            <span class="hint">Drag to rotate · Scroll to zoom · Right-drag to pan</span>
+          </div>
+          <div id="errors" class="errors" role="alert" hidden>
+            <div class="errors-head">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm7.25-3.5h1.5V9h-1.5V4.5Zm0 6h1.5V12h-1.5v-1.5Z"/></svg>
+              <strong>Could not build the model</strong>
+            </div>
+            <ul id="errors-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <aside id="panel">
+        <section class="card" id="params-section">
+          <div class="card-head">
+            <h2>Parameters</h2>
+            <button id="reset-btn" type="button" class="btn ghost small">Reset</button>
+          </div>
+          <p id="no-params" class="muted" hidden>This model has no adjustable settings. Ask the AI to add some.</p>
+          <form id="params-form"></form>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Export</h2></div>
+          <div class="button-group downloads">
+            <button id="dl-scad" type="button" class="btn secondary">.scad</button>
+            <button id="dl-stl" type="button" class="btn secondary">.stl</button>
+            <button id="dl-3mf" type="button" class="btn secondary">.3mf</button>
+          </div>
+        </section>
+
+        <section class="card" id="feedback-box">
+          <div class="card-head"><h2>Send to AI</h2></div>
+          <p class="muted small">Sends your current settings and a note back to the AI.</p>
+          <textarea id="feedback-note" class="field" rows="4" maxlength="4000" placeholder="What should change? (optional)"></textarea>
+          <button id="feedback-btn" type="button" class="btn primary">Send to AI</button>
+          <p id="feedback-status" class="note" hidden></p>
+        </section>
+      </aside>
+    </main>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
