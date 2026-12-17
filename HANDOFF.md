@@ -110,7 +110,7 @@ claude mcp add printforge -- uv --directory ~/Desktop/printforge run printforge 
 
 ## Status (2026-12-16, end of day)
 
-Released: **v0.1.0** and **v0.2.0** on PyPI and GitHub (github.com/nathanlonghurst/printforge).
+Released: **v0.1.0**, **v0.2.0** and **v0.2.1** on PyPI and GitHub (github.com/nathanlonghurst/printforge).
 Landing page: https://printforge.nathan-longhurst.com/ (GitHub Pages from docs/, domain on the
 owner's Cloudflare, proxied; Cloudflare serves the HTTPS certificate).
 
@@ -128,9 +128,8 @@ Known gaps:
   currently take minutes to resolve (PrintForge waits for DNS before showing the link).
 - No overhang/support check.
 
-Unreleased on main: the AI asks what to build before designing (server INSTRUCTIONS, guide.md
-"Before you model", get_template/read_guide descriptions). Checked with headless Claude: a vague
-request gets a question + ideas and no tool calls; "headphone hook" gets 3 questions with
-defaults; a fully specified cube is built straight away. Release as 0.2.1 when the owner says.
+0.2.1: the AI asks what to build before designing; check_model returns pictures of every
+build and tells the AI to compare them with the request; the viewer's "Copy for AI" button
+replaces "Send to AI" + get_feedback (5 tools now). Checked with headless Claude sessions.
 
 Next: owner tests from the landing page on a clean machine; then the items above.
