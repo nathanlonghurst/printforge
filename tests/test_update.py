@@ -41,7 +41,7 @@ def test_hands_off_to_newer_version():
     log, run, execv = calls()
     update.maybe_hand_off(["--http"], env={"UV": "/bin/uv"}, module_file=SITE,
                           latest=lambda: NEWER, run=run, execv=execv)
-    assert log["run"] == [["/bin/uv", "tool", "run", f"printforge=={NEWER}", "--version"]]
+    assert log["run"] == [["/bin/uv", "tool", "run", "--refresh-package", "printforge", f"printforge=={NEWER}", "--version"]]
     cmd, env = log["exec"][0]
     assert cmd == ["/bin/uv", "tool", "run", f"printforge=={NEWER}", "--http"]
     assert env["PRINTFORGE_UPDATED"] == "1"

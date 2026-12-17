@@ -73,8 +73,11 @@ def maybe_hand_off(argv: list[str], *, env: dict | None = None, module_file: str
     uv = env["UV"]
     spec = f"printforge=={newest}"
     # Download it first; if that fails (flaky network), keep the version we have.
+    # --refresh-package: uv caches PyPI's version list for a few minutes, so just
+    # after a release it may not know the version PyPI's JSON already reports.
     try:
-        ok = run([uv, "tool", "run", spec, "--version"], capture_output=True, timeout=FETCH_TIMEOUT).returncode == 0
+        fetch = [uv, "tool", "run", "--refresh-package", "printforge", spec, "--version"]
+        ok = run(fetch, capture_output=True, timeout=FETCH_TIMEOUT).returncode == 0
     except Exception:
         ok = False
     if not ok:
