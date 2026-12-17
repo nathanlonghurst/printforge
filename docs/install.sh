@@ -140,7 +140,7 @@ step "4/4  Connect to Claude Desktop"
 if [ -n "${PRINTFORGE_FROM:-}" ]; then
   "$UVX" --from "$PRINTFORGE_FROM" printforge setup --yes
 else
-  "$UVX" printforge setup --yes
+  "$UVX" printforge@latest setup --yes
 fi
 
 # ---------------------------------------------------------------- done

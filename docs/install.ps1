@@ -119,7 +119,7 @@ Step "4/4  Connect to Claude Desktop"
 if ($env:PRINTFORGE_FROM) {
     & $uvx --from $env:PRINTFORGE_FROM printforge setup --yes
 } else {
-    & $uvx printforge setup --yes
+    & $uvx printforge@latest setup --yes
 }
 
 # ---------------------------------------------------------------- done

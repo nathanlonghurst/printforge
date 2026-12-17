@@ -69,6 +69,11 @@ def _run_uninstall(argv: list[str]) -> int:
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
 
+    if not argv or argv[0] == "serve" or "--http" in argv:
+        from . import update
+
+        update.maybe_hand_off(argv)  # newer version on PyPI? run that one instead
+
     if argv and argv[0] == "serve":
         argv = argv[1:]
     if not argv:

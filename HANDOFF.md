@@ -132,4 +132,11 @@ Known gaps:
 build and tells the AI to compare them with the request; the viewer's "Copy for AI" button
 replaces "Send to AI" + get_feedback (5 tools now). Checked with headless Claude sessions.
 
+0.2.2: self-update. `uvx printforge` reuses its first download forever, so on start
+(stdio or --http) update.py asks PyPI for the newest version (3 s limit) and, if newer,
+downloads it and hands over to `uv tool run printforge==<newest>` (exec; subprocess on
+Windows). Offline / slow / failed download -> keeps running the current version. Skipped
+for local checkouts, with PRINTFORGE_NO_UPDATE=1, and in the handed-off process. Installers
+run `printforge@latest setup`. People on 0.2.0/0.2.1 need `uv cache clean printforge` once.
+
 Next: owner tests from the landing page on a clean machine; then the items above.

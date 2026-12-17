@@ -136,6 +136,16 @@ Models live under `~/PrintForge/<model-name>/` — the current source, every
 saved version, and anything from `export_model`.
 Override the location with the `PRINTFORGE_HOME` environment variable.
 
+## Updates
+
+PrintForge keeps itself current. Each time your AI app starts it, it asks PyPI
+whether there's a newer version (for at most 3 seconds) and switches to it if
+so. With no internet it just starts the version you have. To turn this off, set
+`PRINTFORGE_NO_UPDATE=1` in the server's environment.
+
+On 0.2.0 or 0.2.1, which came before this, update once with
+`uv cache clean printforge` and restart your AI app.
+
 ## Templates
 
 PrintForge ships several starter `.scad` templates, all MakerWorld (Bambu
