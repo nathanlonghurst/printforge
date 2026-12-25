@@ -1,6 +1,7 @@
 """Real self-update test, on any OS: build a copy that claims to be 0.0.1, start it
 the way an AI app does (uvx + stdio), and check that the newest PyPI version answers.
-Then again with PyPI unreachable: the old copy must answer.
+Then again with PyPI unreachable: the old copy must answer. Finally the same
+hand-off in --http mode, which is how the ChatGPT launcher starts it.
 
     uv run python scripts/e2e_self_update.py
 """
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -77,6 +79,36 @@ def talk(wheel: Path, extra_env: dict, timeout: float = 120) -> tuple[str, list[
     return version, tools, code, "".join(err)
 
 
+def talk_http(wheel: Path, port: int = 8797) -> tuple[str, str]:
+    """Start in --http mode like the ChatGPT launcher. -> (version, output)"""
+    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    proc = subprocess.Popen(["uvx", "--from", str(wheel), "printforge", "--http", "--port", str(port)], env=env,
+                            text=True, encoding="utf8", errors="replace", stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    out: list[str] = []
+    threading.Thread(target=lambda: out.extend(proc.stdout), daemon=True).start()
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "e2e", "version": "1"}}}).encode()
+    try:
+        end = time.monotonic() + 90
+        while time.monotonic() < end:
+            if m := re.search(rf"http://127\.0\.0\.1:{port}/mcp/[\w-]+", "".join(out)):
+                req = urllib.request.Request(m.group(0), body, {
+                    "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+                try:
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        return json.load(resp)["result"]["serverInfo"]["version"], "".join(out)
+                except urllib.error.URLError:
+                    pass  # link printed, server still starting
+            time.sleep(0.5)
+        raise AssertionError("--http never answered:\n" + "".join(out))
+    finally:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        else:
+            proc.terminate()
+
+
 def main() -> None:
     with urllib.request.urlopen("https://pypi.org/pypi/printforge/json", timeout=15) as resp:
         newest = json.load(resp)["info"]["version"]
@@ -94,6 +126,9 @@ def main() -> None:
             print("  " + err.strip().replace("\n", "\n  "))
             assert version == expected, f"{label}: expected {expected}, got {version}"
             assert "check_model" in tools and code == 0
+        version, out = talk_http(wheel)
+        print(f"--http (ChatGPT launcher): {version} answered")
+        assert version == newest, out
     print("self-update OK")
 
 
