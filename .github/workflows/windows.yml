@@ -1,0 +1,62 @@
+name: Windows
+
+# Real Windows: the test suite, preview pictures, the self-update hand-off, and
+# the 3D viewer clicked through in Chrome with the Playwright CLI.
+
+on: [push, pull_request]
+
+defaults:
+  run:
+    shell: powershell
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Install OpenSCAD
+        run: winget install --id OpenSCAD.OpenSCAD --exact --silent --accept-source-agreements --accept-package-agreements
+      - run: uv sync
+      - name: Run tests
+        run: uv run pytest -q
+      - name: Preview pictures, raw OpenSCAD output
+        if: always()
+        run: |
+          Set-Content cube.scad "cube(10);"
+          foreach ($exe in "openscad.com", "openscad.exe") {
+            Write-Host "--- $exe"
+            cmd /c "`"C:\Program Files\OpenSCAD\$exe`" --render --imgsize=512,512 -o out-$exe.png cube.scad 2>&1"
+            Write-Host "exit $LASTEXITCODE"
+          }
+          Get-ChildItem out-*.png
+          exit 0
+
+  self-update:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - run: uv run python scripts/e2e_self_update.py
+
+  viewer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Install OpenSCAD
+        run: winget install --id OpenSCAD.OpenSCAD --exact --silent --accept-source-agreements --accept-package-agreements
+      - name: Click through the viewer
+        env:
+          SCREENSHOT: viewer.png
+          PYTHONIOENCODING: utf-8
+        run: uv run python scripts/e2e_viewer.py --browser=chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: viewer-screenshot
+          path: viewer.png
+          if-no-files-found: ignore
