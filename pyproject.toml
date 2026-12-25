@@ -1,6 +1,6 @@
 [project]
 name = "printforge"
-version = "0.2.2"
+version = "0.2.3"
 description = "An MCP server that lets any AI app design, check, preview and export OpenSCAD 3D print files."
 readme = "README.md"
 license = "MIT"

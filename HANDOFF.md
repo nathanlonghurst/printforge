@@ -110,7 +110,7 @@ claude mcp add printforge -- uv --directory ~/Desktop/printforge run printforge 
 
 ## Status (2026-12-16, end of day)
 
-Released: **v0.1.0**, **v0.2.0** and **v0.2.1** on PyPI and GitHub (github.com/nathanlonghurst/printforge).
+Released: **v0.1.0** to **v0.2.3** on PyPI and GitHub (github.com/nathanlonghurst/printforge).
 Landing page: https://printforge.nathan-longhurst.com/ (GitHub Pages from docs/, domain on the
 owner's Cloudflare, proxied; Cloudflare serves the HTTPS certificate).
 
@@ -140,7 +140,7 @@ Windows). Offline / slow / failed download -> keeps running the current version.
 for local checkouts, with PRINTFORGE_NO_UPDATE=1, and in the handed-off process. Installers
 run `printforge@latest setup`. People on 0.2.0/0.2.1 need `uv cache clean printforge` once.
 
-Unreleased (branch windows-e2e, 2026-12-25), planned as 0.2.3:
+0.2.3 (2026-12-25):
 - .github/workflows/windows.yml: full suite on Windows with Nightly and 2021.01 OpenSCAD,
   scripts/e2e_self_update.py (real hand-off, stdio + offline + --http) and
   scripts/e2e_viewer.py (Playwright CLI clicks through the viewer in Chrome). Both run on a Mac too.
