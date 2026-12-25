@@ -100,17 +100,27 @@ function makeGrid() {
 }
 makeGrid();
 
-function animate() {
-  requestAnimationFrame(animate);
-  controls.update();
-  renderer.render(scene, camera);
+// Draw only when something changed. A constant 60 fps loop drains batteries and
+// makes the page crawl on computers without a graphics card.
+let frameQueued = false;
+function requestRender() {
+  if (frameQueued) return;
+  frameQueued = true;
+  requestAnimationFrame(() => {
+    frameQueued = false;
+    controls.update(); // still gliding after a drag? fires "change", which queues the next frame
+    renderer.render(scene, camera);
+  });
 }
-animate();
+controls.addEventListener("change", requestRender);
+renderer.domElement.addEventListener("webglcontextrestored", requestRender);
+requestRender();
 
 window.addEventListener("resize", () => {
   camera.aspect = container.clientWidth / Math.max(container.clientHeight, 1);
   camera.updateProjectionMatrix();
   renderer.setSize(container.clientWidth, container.clientHeight);
+  requestRender();
 });
 
 const matchDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -118,6 +128,7 @@ function syncThemeColors() {
   scene.background = new THREE.Color(bgColor());
   makeGrid();
   if (currentMesh) currentMesh.material.color.set(cssVar("--model", "#8fb4ff"));
+  requestRender();
 }
 matchDark.addEventListener("change", syncThemeColors);
 
@@ -177,6 +188,7 @@ function showMesh(arrayBuffer) {
     frameCamera(geometry);
     framedOnce = true;
   }
+  requestRender();
 }
 
 // ---- state -----------------------------------------------------------

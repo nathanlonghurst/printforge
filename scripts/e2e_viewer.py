@@ -55,6 +55,28 @@ def main() -> None:
         first = wait_for(size, "the model to appear")
         print("model shown:", first)
 
+        # Drawing: quiet when idle, busy while dragging, quiet again, and a
+        # light/dark switch redraws.
+        js("(()=>{window.draws=0;const p=WebGL2RenderingContext.prototype;for(const k of ['drawArrays','drawElements'])"
+           "{const f=p[k];p[k]=function(...a){window.draws++;return f.apply(this,a)}}return 1})()")
+
+        def draws_during(action) -> int:
+            before = js("window.draws")
+            action()
+            return js("window.draws") - before
+
+        def drag():
+            pw("mousemove", "300", "300")
+            pw("mousedown")
+            pw("mousemove", "420", "340")
+            pw("mouseup")
+            time.sleep(2)  # let the glide finish
+
+        idle = lambda: time.sleep(2)  # noqa: E731
+        counts = [draws_during(f) for f in (idle, drag, idle, lambda: (pw("set-color-scheme", "dark"), time.sleep(1)))]
+        print("draws idle / dragging / idle / theme switch:", counts)
+        assert counts[0] == 0 and counts[1] > 0 and counts[2] == 0 and counts[3] > 0, counts
+
         pw("fill", "input[type=number] >> nth=2", "55", "--submit")
         wait_for(f"{size} !== '{first}' && {size}", "the slider change to rebuild the model")
         print("rebuilt:", js(size))
