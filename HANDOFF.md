@@ -123,7 +123,8 @@ Known gaps:
 - Never tested on MakerWorld itself or printed. MakerWorld may run OpenSCAD 2021.01; templates
   build on 2021.01 (Ubuntu CI), but AI-written models are checked with the local OpenSCAD.
   Idea: a check that flags post-2021.01 features.
-- Windows: PNG pictures failed on GitHub's headless runner (no GPU); unverified on a real PC.
+- Windows: pictures need OpenGL. GitHub's runner has none, so windows.yml adds Mesa and they
+  work; not yet seen on a physical PC. Claude Desktop on Windows is also untried by a person.
 - ChatGPT/claude.ai connector flow not yet tried by a person; Cloudflare quick-tunnel names
   currently take minutes to resolve (PrintForge waits for DNS before showing the link).
 - No overhang/support check.
@@ -138,5 +139,13 @@ downloads it and hands over to `uv tool run printforge==<newest>` (exec; subproc
 Windows). Offline / slow / failed download -> keeps running the current version. Skipped
 for local checkouts, with PRINTFORGE_NO_UPDATE=1, and in the handed-off process. Installers
 run `printforge@latest setup`. People on 0.2.0/0.2.1 need `uv cache clean printforge` once.
+
+Unreleased (branch windows-e2e, 2026-12-25), planned as 0.2.3:
+- .github/workflows/windows.yml: full suite on Windows with Nightly and 2021.01 OpenSCAD,
+  scripts/e2e_self_update.py (real hand-off, stdio + offline + --http) and
+  scripts/e2e_viewer.py (Playwright CLI clicks through the viewer in Chrome). Both run on a Mac too.
+- Windows installs OpenSCAD Nightly (suite: 33 s vs 377 s on 2021.01, which has no Manifold).
+- The viewer draws only on change (requestRender in app.js); call it after changing the scene.
+- Self-update refreshes uv's index first, so updates arrive right after a release.
 
 Next: owner tests from the landing page on a clean machine; then the items above.
