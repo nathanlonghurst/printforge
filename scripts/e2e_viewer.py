@@ -25,9 +25,12 @@ def main() -> None:
     assert npx, "Node (npx) is not installed"
 
     def pw(*args: str) -> str:
+        started = time.monotonic()
         proc = subprocess.run([npx, "-y", CLI, "-s=pf-e2e", *args], cwd=tmp, capture_output=True,
-                              text=True, encoding="utf8", timeout=120)
+                              text=True, encoding="utf8", timeout=60)
         out = proc.stdout + proc.stderr
+        if (took := time.monotonic() - started) > 8:
+            print(f"  slow: {args[0]} took {took:.1f}s", flush=True)
         assert proc.returncode == 0 and "### Error" not in out, f"{args}:\n{out}"
         return out
 
@@ -83,8 +86,14 @@ def main() -> None:
         wait_for(f"{size}.endsWith('72 mm')", "the page to pick up the AI's new version")
         print("page updated itself:", js(size))
 
-        errors = pw("console", "error")
+        try:
+            errors = pw("console", "error")
+        except subprocess.TimeoutExpired:
+            # Is it the page or the CLI? A frozen page can't answer this either.
+            print("console command hung; page still answers:", js("document.title"), flush=True)
+            errors = pw("console", "error")
         assert "Errors: 0" in errors, errors
+        print("no console errors")
         if shot := os.environ.get("SCREENSHOT"):
             pw("screenshot", f"--filename={Path(shot).resolve()}")
     finally:

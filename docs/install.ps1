@@ -62,7 +62,13 @@ $openscadPaths = @(
     "${env:ProgramFiles(x86)}\OpenSCAD (Nightly)\openscad.com"
 )
 $haveOpenscad = (Get-Command openscad -ErrorAction SilentlyContinue) -or ($openscadPaths | Where-Object { Test-Path $_ })
-if ($haveOpenscad) {
+$haveNightly = $openscadPaths | Where-Object { ($_ -like "*(Nightly)*") -and (Test-Path $_) }
+if ($haveOpenscad -and -not $haveNightly -and (Have-Winget)) {
+    Ok "OpenSCAD is already installed"
+    if (Ask "Add the newer OpenSCAD too? It builds models much faster than the 2021 version." $true) {
+        Winget-Install "OpenSCAD.OpenSCAD.Nightly"
+    }
+} elseif ($haveOpenscad) {
     Ok "OpenSCAD is already installed"
 } elseif (Have-Winget) {
     if (Ask "Install OpenSCAD now?" $true) {
