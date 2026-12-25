@@ -281,7 +281,7 @@ def _install_command_for_os() -> tuple[str, list[str] | None]:
             None,
         )
     if system == "Windows":
-        return ("winget install OpenSCAD.OpenSCAD", ["winget", "install", "OpenSCAD.OpenSCAD"])
+        return ("winget install OpenSCAD.OpenSCAD.Nightly", ["winget", "install", "--exact", "--id", "OpenSCAD.OpenSCAD.Nightly"])
     # Linux - don't attempt sudo ourselves.
     pm_commands = {
         "apt": "sudo apt-get update && sudo apt-get install -y openscad",

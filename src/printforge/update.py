@@ -62,7 +62,8 @@ def should_check(env: dict | None = None, module_file: str | None = None) -> boo
 
 
 def maybe_hand_off(argv: list[str], *, env: dict | None = None, module_file: str | None = None,
-                   latest=latest_on_pypi, run=subprocess.run, execv=os.execve) -> None:
+                   latest=latest_on_pypi, run=subprocess.run, execv=os.execve,
+                   windows: bool = os.name == "nt") -> None:
     """Return to carry on with this version; otherwise this never returns."""
     env = dict(os.environ if env is None else env)
     if not should_check(env, module_file):
@@ -86,7 +87,7 @@ def maybe_hand_off(argv: list[str], *, env: dict | None = None, module_file: str
     _log(f"updating {__version__} -> {newest}")
     env[HANDED_OFF] = "1"
     cmd = [uv, "tool", "run", spec, *argv]
-    if os.name == "nt":
+    if windows:
         # Windows has no real exec: run it with our stdin/stdout and pass its exit code on.
         sys.exit(run(cmd, env=env).returncode)
     execv(uv, cmd, env)

@@ -11,27 +11,36 @@ defaults:
 
 jobs:
   tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Nightly is what our installer uses; some people already have the 2021 stable one.
+        openscad: [OpenSCAD.OpenSCAD.Nightly, OpenSCAD.OpenSCAD]
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
       - name: Install OpenSCAD
-        run: winget install --id OpenSCAD.OpenSCAD --exact --silent --accept-source-agreements --accept-package-agreements
+        run: winget install --id ${{ matrix.openscad }} --exact --silent --accept-source-agreements --accept-package-agreements
+      - name: Add software OpenGL
+        # These machines have no graphics driver, so OpenSCAD can't draw. Mesa
+        # stands in for the driver a real PC has.
+        run: |
+          $url = "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z"
+          curl.exe -sSL -o mesa.7z $url
+          $hash = (Get-FileHash mesa.7z -Algorithm SHA256).Hash
+          if ($hash -ne "13E1EAC06EAE95235D9FC539479E76249AAE620073DB2A9F3724C25A4D92F48C") { throw "unexpected Mesa download: $hash" }
+          7z x mesa.7z -omesa -y | Out-Null
+          $dir = Get-Item "C:\Program Files*\OpenSCAD*" | Select-Object -First 1
+          Copy-Item mesa\x64\*.dll $dir.FullName
+          Write-Host "Mesa copied to $dir"
       - run: uv sync
       - name: Run tests
-        run: uv run pytest -q
-      - name: Preview pictures, raw OpenSCAD output
+        run: uv run pytest -q --durations=5
+      - name: Doctor
         if: always()
-        run: |
-          Set-Content cube.scad "cube(10);"
-          foreach ($exe in "openscad.com", "openscad.exe") {
-            Write-Host "--- $exe"
-            cmd /c "`"C:\Program Files\OpenSCAD\$exe`" --render --imgsize=512,512 -o out-$exe.png cube.scad 2>&1"
-            Write-Host "exit $LASTEXITCODE"
-          }
-          Get-ChildItem out-*.png
-          exit 0
+        run: uv run printforge doctor
 
   self-update:
     runs-on: windows-latest
@@ -48,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
       - name: Install OpenSCAD
-        run: winget install --id OpenSCAD.OpenSCAD --exact --silent --accept-source-agreements --accept-package-agreements
+        run: winget install --id OpenSCAD.OpenSCAD.Nightly --exact --silent --accept-source-agreements --accept-package-agreements
       - name: Click through the viewer
         env:
           SCREENSHOT: viewer.png

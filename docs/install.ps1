@@ -58,15 +58,22 @@ Step "2/4  OpenSCAD (builds the 3D models)"
 $openscadPaths = @(
     "$env:ProgramFiles\OpenSCAD\openscad.com",
     "${env:ProgramFiles(x86)}\OpenSCAD\openscad.com",
-    "$env:ProgramFiles\OpenSCAD (Nightly)\openscad.com"
+    "$env:ProgramFiles\OpenSCAD (Nightly)\openscad.com",
+    "${env:ProgramFiles(x86)}\OpenSCAD (Nightly)\openscad.com"
 )
 $haveOpenscad = (Get-Command openscad -ErrorAction SilentlyContinue) -or ($openscadPaths | Where-Object { Test-Path $_ })
 if ($haveOpenscad) {
     Ok "OpenSCAD is already installed"
 } elseif (Have-Winget) {
     if (Ask "Install OpenSCAD now?" $true) {
-        Winget-Install "OpenSCAD.OpenSCAD"
-        Ok "OpenSCAD installed"
+        # Nightly: the stable release is from 2021 and builds models far more slowly.
+        Winget-Install "OpenSCAD.OpenSCAD.Nightly"
+        if (-not ($openscadPaths | Where-Object { Test-Path $_ })) { Winget-Install "OpenSCAD.OpenSCAD" }
+        if ($openscadPaths | Where-Object { Test-Path $_ }) {
+            Ok "OpenSCAD installed"
+        } else {
+            Say "OpenSCAD did not install. Get it from https://openscad.org/downloads.html"
+        }
     } else {
         Say "Skipped. Install it later from https://openscad.org/downloads.html"
     }

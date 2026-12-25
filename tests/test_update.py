@@ -1,3 +1,5 @@
+import pytest
+
 from printforge import __version__, update
 
 SITE = "/x/archive-v0/abc/lib/python3.12/site-packages/printforge/update.py"
@@ -40,11 +42,20 @@ def test_only_uvx_installs_check():
 def test_hands_off_to_newer_version():
     log, run, execv = calls()
     update.maybe_hand_off(["--http"], env={"UV": "/bin/uv"}, module_file=SITE,
-                          latest=lambda: NEWER, run=run, execv=execv)
+                          latest=lambda: NEWER, run=run, execv=execv, windows=False)
     assert log["run"] == [["/bin/uv", "tool", "run", "--refresh-package", "printforge", f"printforge=={NEWER}", "--version"]]
     cmd, env = log["exec"][0]
     assert cmd == ["/bin/uv", "tool", "run", f"printforge=={NEWER}", "--http"]
     assert env["PRINTFORGE_UPDATED"] == "1"
+
+
+def test_windows_hand_off_runs_a_child_and_passes_on_its_exit_code():
+    log, run, execv = calls()
+    with pytest.raises(SystemExit) as exit_info:
+        update.maybe_hand_off(["--http"], env={"UV": "uv.exe"}, module_file=SITE,
+                              latest=lambda: NEWER, run=run, execv=execv, windows=True)
+    assert exit_info.value.code == 0 and not log["exec"]
+    assert log["run"][-1] == ["uv.exe", "tool", "run", f"printforge=={NEWER}", "--http"]
 
 
 def test_stays_put_offline_or_current_or_download_fails():

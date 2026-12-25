@@ -59,7 +59,7 @@ def install_help() -> str:
             "disabled in Homebrew), or download from https://openscad.org/downloads.html"
         )
     elif system == "Windows":
-        how = "Windows: `winget install OpenSCAD.OpenSCAD`, or download from https://openscad.org/downloads.html"
+        how = "Windows: `winget install OpenSCAD.OpenSCAD.Nightly`, or download from https://openscad.org/downloads.html"
     else:
         how = (
             "Linux: `sudo apt install openscad` (Debian/Ubuntu), `sudo dnf install openscad` "
@@ -86,10 +86,12 @@ def _candidates() -> list[str]:
             found.append(f"{app}/Contents/MacOS/OpenSCAD")
         found.append(os.path.expanduser("~/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD"))
     elif system == "Windows":
-        for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
-                     os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")):
-            # openscad.com is the console build: its output can be captured.
-            for folder in ("OpenSCAD", "OpenSCAD (Nightly)"):
+        bases = (os.environ.get("ProgramFiles", r"C:\Program Files"),
+                 os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
+        # Nightly first: the stable 2021.01 has no Manifold and is far slower.
+        for folder in ("OpenSCAD (Nightly)", "OpenSCAD"):
+            for base in bases:
+                # openscad.com is the console build: its output can be captured.
                 found.append(os.path.join(base, folder, "openscad.com"))
                 found.append(os.path.join(base, folder, "openscad.exe"))
     return found

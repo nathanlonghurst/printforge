@@ -35,7 +35,7 @@ If that fails, ask the user, then install with the command for their OS:
   plain `openscad`.) If Homebrew itself is missing, point the user at
   <https://openscad.org/downloads.html> or offer to install Homebrew from
   <https://brew.sh> first (ask before running its installer).
-- **Windows:** `winget install OpenSCAD.OpenSCAD`
+- **Windows:** `winget install OpenSCAD.OpenSCAD.Nightly` (much faster than the 2021 stable version)
 - **Linux (Debian/Ubuntu):** `sudo apt-get update && sudo apt-get install -y openscad`
 - **Linux (Fedora):** `sudo dnf install -y openscad`
 - **Linux (Arch):** `sudo pacman -S --noconfirm openscad`
