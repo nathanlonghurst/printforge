@@ -63,6 +63,10 @@ jobs:
           SCREENSHOT: viewer.png
           PYTHONIOENCODING: utf-8
         run: uv run python scripts/e2e_viewer.py --browser=chrome
+      - name: Put several prints in one space
+        env:
+          PYTHONIOENCODING: utf-8
+        run: uv run python scripts/e2e_space.py --browser=chrome
       - uses: actions/upload-artifact@v4
         if: always()
         with:

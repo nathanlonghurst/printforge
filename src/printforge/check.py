@@ -2,9 +2,11 @@
 printability review. The MCP tools and the viewer both go through here, so
 "it passed check_model" means the same thing everywhere."""
 
+import re
 from dataclasses import dataclass, field
 
-from . import diagnose, openscad, params, rules, stl
+from . import diagnose, lettering, openscad, overhangs, params, rules, stl
+from .scadtext import strip_code
 
 # Bambu Lab X1/P1 series beds; the A1 mini is smaller, the H2D larger.
 BED_MM = 256
@@ -24,6 +26,7 @@ class Report:
     build_seconds: float | None = None
     source_excerpt: str = ""
     stl: bytes | None = None  # kept off the wire; callers that need the mesh use it
+    mesh_3mf: bytes | None = None  # the same mesh with its colors
 
     def to_dict(self) -> dict:
         out = {
@@ -42,10 +45,12 @@ class Report:
         return out
 
 
-def check(source: str, values: dict | None = None, timeout: float = openscad.DEFAULT_TIMEOUT) -> Report:
+def check(source: str, values: dict | None = None, timeout: float = openscad.DEFAULT_TIMEOUT, review: bool = True) -> Report:
     """Validate and build. Never raises for a bad model - problems go in the
     report. Raises OpenSCADNotFound if the program is missing, since no
-    rewrite of the model can fix that."""
+    rewrite of the model can fix that.
+    review: also look for trouble in the print itself (overhangs, text off its
+    part). The page skips it, because nobody reads hints there."""
     try:
         source = params.apply_values(source, values)
     except params.ParamError as exc:
@@ -59,8 +64,9 @@ def check(source: str, values: dict | None = None, timeout: float = openscad.DEF
     if problems:
         return Report(ok=False, problems=problems, hints=hints, parameters=visible)
 
+    has_text = re.search(r"\btext\s*\(", strip_code(source)[0]) is not None
     try:
-        result = openscad.build(source, "stl", timeout=timeout)
+        result = openscad.build(source, "stl", timeout=timeout, also=("3mf", "csg") if has_text else ("3mf",))
     except openscad.BuildError as exc:
         found = diagnose.fatal_warnings(exc.stderr) if exc.stderr else []
         message = [str(exc)]
@@ -88,6 +94,13 @@ def check(source: str, values: dict | None = None, timeout: float = openscad.DEF
             source_excerpt=diagnose.excerpt(source, result.stderr),
         )
 
+    csg = result.also.get("csg", b"")[: lettering.MAX_CSG].decode("utf8", errors="replace")
+    texts = lettering.find(csg) if csg else []
+    bad_fonts, notes = lettering.font_problems(texts)
+    hints += notes
+    if bad_fonts:
+        return Report(ok=False, problems=bad_fonts, hints=hints, parameters=visible)
+
     mesh = stl.measure(result.data)
     if mesh.facets == 0:
         return Report(ok=False, problems=["The model built, but it has no geometry. Make sure a top-level shape or module call exists."], hints=hints, parameters=visible)
@@ -113,6 +126,9 @@ def check(source: str, values: dict | None = None, timeout: float = openscad.DEF
         )
     if mesh.facets > MAX_FACETS:
         hints.append(f"{mesh.facets:,} triangles is very heavy for a slicer. Lower $fn.")
+    if review:
+        hints += lettering.off_the_part(csg, texts)
+        hints += overhangs.hints(result.data)
 
     return Report(
         ok=True,
@@ -123,4 +139,5 @@ def check(source: str, values: dict | None = None, timeout: float = openscad.DEF
         pieces=mesh.pieces,
         build_seconds=result.seconds,
         stl=result.data,
+        mesh_3mf=result.also.get("3mf"),
     )

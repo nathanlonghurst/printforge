@@ -1,57 +1,72 @@
-"""Use the 3D viewer like a person, in a real browser, with the Playwright CLI.
-Needs Node and OpenSCAD.
+"""Use the viewer and the library like a person, in a real browser, with the
+Playwright CLI. Needs Node and OpenSCAD.
 
     uv run python scripts/e2e_viewer.py [--browser=chrome]
 """
 
-import json
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
+import io
 import time
-from pathlib import Path
+import zipfile
 
-CLI = "@playwright/cli@0.1.27"
+from e2e_common import SIZE, Browser
+
+BOX = """// title: Demo box
+// description: An open box with a colored label
+// tags: storage
+
+/* [Size] */
+// Width (mm)
+inner_width = 80; // [30:5:200]
+// Depth (mm)
+inner_depth = 60; // [30:5:200]
+// Height (mm)
+inner_height = 40; // [15:5:150]
+
+/* [Colors] */
+// Box color
+box_color = "#C12E1F"; // color
+
+/* [Hidden] */
+wall = 2;
+
+color(box_color) difference() {
+  cube([inner_width + 2 * wall, inner_depth + 2 * wall, inner_height + wall]);
+  translate([wall, wall, wall]) cube([inner_width, inner_depth, inner_height + 1]);
+}
+color("#F2B822") translate([10, -1, 8]) cube([20, 1.5, 10]);
+"""
+
+
+def _block(x: float) -> list:
+    """The 12 triangles of a 20 mm cube at x."""
+    p = [(x + 20.0 * (i & 1), 20.0 * (i >> 1 & 1), 20.0 * (i >> 2 & 1)) for i in range(8)]
+    quads = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    return [t for a, b, c, d in quads for t in ((p[a], p[b], p[c]), (p[a], p[c], p[d]))]
+
+
+def _two_items(data: bytes) -> bytes:
+    """Put both parts on the plate as objects of their own."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as old, zipfile.ZipFile(out, "w") as new:
+        for name in old.namelist():
+            body = old.read(name)
+            if name.endswith(".model"):
+                body = body.replace(b'<item objectid="4"/>', b'<item objectid="2"/><item objectid="3"/>')
+            new.writestr(name, body)
+    return out.getvalue()
 
 
 def main() -> None:
-    tmp = Path(tempfile.mkdtemp(prefix="printforge-e2e-"))
-    os.environ["PRINTFORGE_HOME"] = str(tmp / "home")
-    from printforge import server, viewer, workspace
+    pw = Browser("pf-e2e")
+    js, wait_for, tmp = pw.js, pw.wait_for, pw.tmp
+    from printforge import colormesh, library, viewer, workspace
 
-    npx = shutil.which("npx")
-    assert npx, "Node (npx) is not installed"
-
-    def pw(*args: str) -> str:
-        started = time.monotonic()
-        proc = subprocess.run([npx, "-y", CLI, "-s=pf-e2e", *args], cwd=tmp, capture_output=True,
-                              text=True, encoding="utf8", timeout=60)
-        out = proc.stdout + proc.stderr
-        if (took := time.monotonic() - started) > 8:
-            print(f"  slow: {args[0]} took {took:.1f}s", flush=True)
-        assert proc.returncode == 0 and "### Error" not in out, f"{args}:\n{out}"
-        return out
-
-    def js(expr: str):
-        out = pw("eval", f"() => JSON.stringify({expr})")
-        return json.loads(json.loads(out.split("### Result\n", 1)[1].split("\n###", 1)[0]))
-
-    def wait_for(expr: str, what: str, seconds: float = 40):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if value := js(expr):
-                return value
-            time.sleep(0.5)
-        raise AssertionError(f"timed out waiting for {what}")
-
-    source = server._templates()["storage_box"]["source"]
+    source = BOX
     slug = workspace.save_model("Demo box", source)
     url = viewer.open_model(slug, open_browser=False)
-    size = "(document.body.innerText.match(/[\\d.]+ × [\\d.]+ × [\\d.]+ mm/)||[''])[0]"
-    try:
-        pw("open", url, *[a for a in sys.argv[1:] if a.startswith("--browser")])
+    size = SIZE
+    with pw:
+        pw.open(url)
         first = wait_for(size, "the model to appear")
         print("model shown:", first)
 
@@ -66,11 +81,13 @@ def main() -> None:
             return js("window.draws") - before
 
         def drag():
-            pw("mousemove", "300", "300")
+            pw("mousemove", "260", "180")  # empty space, so the camera turns
             pw("mousedown")
-            pw("mousemove", "420", "340")
+            pw("mousemove", "380", "220")
             pw("mouseup")
-            time.sleep(2)  # let the glide finish
+            end = time.monotonic() + 10  # let the glide finish
+            while (seen := js("window.draws")) != (time.sleep(0.5) or js("window.draws")):
+                assert time.monotonic() < end, f"still drawing long after the drag: {seen}"
 
         idle = lambda: time.sleep(2)  # noqa: E731
         counts = [draws_during(f) for f in (idle, drag, idle, lambda: (pw("set-color-scheme", "dark"), time.sleep(1)))]
@@ -81,45 +98,95 @@ def main() -> None:
         wait_for(f"{size} !== '{first}' && {size}", "the slider change to rebuild the model")
         print("rebuilt:", js(size))
 
+        # Colors: a color parameter, and a picker for the color written in the code.
+        pw("fill", ".params .color-row input.mono", "#0044CC")
+        pw("fill", ".colors .color-row input.mono", "#00AE42")
+        wait_for("!!document.getElementById('save-btn')", "the Save button")
+        pw("click", "#save-btn")
+        wait_for("!document.getElementById('save-btn')", "the save to finish")
+        assert workspace.load_meta(slug)["colors"] == {"#F2B822": "#00AE42"}
+        assert 'box_color = "#0044CC"' in workspace.load_source(slug)
+        printed = colormesh.read((workspace.model_dir(slug) / "exports" / f"{slug}.3mf").read_bytes())
+        assert {p.color for p in printed} == {"#0044CC", "#00AE42"}, printed
+        print("saved new colors into the 3MF")
+        for view in ("front", "side", "top", "iso"):
+            pw("click", f"[data-view={view}]")
+
         pw("fill", "#feedback-note", "Make it 10 mm taller")
         pw("click", "#feedback-btn")
-        status = wait_for("document.getElementById('feedback-status').textContent", "the copy status")
+        status = wait_for("document.getElementById('feedback-status')?.textContent", "the copy status")
         assert status.startswith("Copied."), status
         pw("click", "#feedback-note")
         pw("press", "ControlOrMeta+a")
         pw("press", "ControlOrMeta+v")
         pasted = js("document.getElementById('feedback-note').value")
-        assert "Make it 10 mm taller" in pasted and "(inner_height): 55" in pasted, pasted
+        assert "Make it 10 mm taller" in pasted and "the plain color" not in pasted, pasted
         print("copied and pasted:", pasted.splitlines()[0])
 
-        for fmt in ("scad", "stl", "3mf"):
-            pw("click", f"#dl-{fmt}")
-        end = time.monotonic() + 40
-        while time.monotonic() < end:
-            files = {p.suffix: p.stat().st_size for p in tmp.glob(".playwright-cli/*") if p.suffix in (".scad", ".stl", ".3mf")}
-            if len(files) == 3 and all(files.values()):
-                break
-            pw("snapshot")
-            time.sleep(0.5)
-        assert len(files) == 3 and all(files.values()), files
+        files = {fmt: pw.export(fmt).stat().st_size for fmt in ("scad", "stl", "3mf")}
         print("downloaded:", files)
 
         workspace.save_model("Demo box", source.replace("inner_height = 40", "inner_height = 70"))
         wait_for(f"{size}.endsWith('72 mm')", "the page to pick up the AI's new version")
         print("page updated itself:", js(size))
 
-        try:
-            errors = pw("console", "error")
-        except subprocess.TimeoutExpired:
-            # Is it the page or the CLI? A frozen page can't answer this either.
-            print("console command hung; page still answers:", js("document.title"), flush=True)
-            errors = pw("console", "error")
-        assert "Errors: 0" in errors, errors
-        print("no console errors")
-        if shot := os.environ.get("SCREENSHOT"):
-            pw("screenshot", f"--filename={Path(shot).resolve()}")
-    finally:
-        subprocess.run([npx, "-y", CLI, "-s=pf-e2e", "close"], cwd=tmp, capture_output=True)
+        # The library: pictures, search, import, trash and undo.
+        workspace.save_model("Coat hook", "// tags: hallway\ncube([10, 20, 30]);")
+        cards = "document.querySelectorAll('.print').length"
+        pw("click", "#home-link")
+        wait_for("document.querySelectorAll('.print img').length === 2", "a picture of both prints")
+        pw("fill", "#search", "hallway")
+        wait_for(f"{cards} === 1", "the search to filter")
+        pw("fill", "#search", "")
+        pw("click", "[data-slug=coat-hook] .trash-btn")
+        wait_for(f"{cards} === 1", "the trashed print to go")
+        assert not library.exists("coat-hook")
+        pw("click", "#undo")
+        wait_for(f"{cards} === 2", "undo to bring it back")
+        print("library: pictures, search, trash and undo work")
+
+        # Folders are real folders: make one, drag a print in, open, rename, remove.
+        pw("click", "#new-folder")
+        pw("fill", "#dialog-name", "Hallway")
+        pw("click", "#dialog-ok")
+        wait_for("!!document.querySelector('[data-folder=Hallway]')", "the new folder")
+        assert (workspace.home() / "Hallway").is_dir()
+        pw("drag", "[data-slug=coat-hook] .print-link", "[data-folder=Hallway]")
+        wait_for(f"{cards} === 1", "the dragged print to move")
+        assert (workspace.home() / "Hallway" / "coat-hook" / "coat-hook.scad").is_file()
+        pw("fill", "#search", "coat")
+        wait_for("document.querySelector('.print-where')?.textContent === 'In Hallway'", "search to look inside folders")
+        pw("fill", "#search", "")
+        pw("click", "[data-folder=Hallway]")
+        wait_for(f"{cards} === 1 && !!document.querySelector('[data-slug=coat-hook]')", "the folder to open")
+        pw("click", "#rename-folder")
+        pw("fill", "#dialog-name", "Front door")
+        pw("click", "#dialog-ok")
+        wait_for("document.querySelector('.crumb[aria-current]').textContent === 'Front door'", "the new name")
+        assert (workspace.home() / "Front door" / "coat-hook").is_dir()
+        pw("click", "[data-slug=coat-hook] .move-btn")
+        pw.choose("#dialog-folder", "Your prints")
+        pw("click", "#dialog-ok")
+        wait_for(f"{cards} === 0", "the Move menu to move it out")
+        pw("click", "#remove-folder")
+        wait_for(f"{cards} === 2", "the top level with both prints")
+        assert not (workspace.home() / "Front door").exists() and library.exists("coat-hook")
+        print("folders: create, drag, search, rename, move out and remove work")
+
+        two = [colormesh.Part("Lid", "#8E1B22", _block(0)), colormesh.Part("Base", "#F2B822", _block(40))]
+        upload = tmp / "Two blocks.3mf"
+        upload.write_bytes(_two_items(colormesh.write(two, "Two blocks")))
+        pw("click", "#import-btn")
+        pw("upload", str(upload))
+        wait_for("document.querySelector('.item-row')?.textContent.includes('2 objects')", "the imported file to open")
+        whole = wait_for(size, "its size")
+        pw.choose(".item-row button", "Lid")
+        wait_for(f"{size} !== '{whole}' && {size}", "one object by itself")
+        print("imported a 3MF:", whole, "| one object:", js(size))
+        colors = js("[...document.querySelectorAll('.colors input.mono')].map((i) => i.value)")
+        assert "#8E1B22" in colors, colors
+
+        pw.no_errors()
     print("viewer OK")
 
 

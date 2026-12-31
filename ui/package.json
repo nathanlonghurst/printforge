@@ -1,0 +1,14 @@
+{
+  "name": "printforge-ui",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs", "watch": "node build.mjs --watch" },
+  "dependencies": {
+    "@cloudflare/kumo": "2.22.0",
+    "@phosphor-icons/react": "2.1.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.186.0"
+  },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

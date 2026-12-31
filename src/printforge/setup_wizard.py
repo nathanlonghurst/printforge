@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
@@ -472,6 +473,40 @@ def _setup_cursor(printer: Printer, launcher: dict, assume_yes: bool, name: str)
     _write_mcp_config(printer, "Cursor", path, launcher, assume_yes, name)
 
 
+SHORTCUT_MARK = "Made by `printforge setup`"
+
+
+def _shortcut_path() -> Path:
+    """~/.local/bin is where uv puts its own commands, so it is on PATH already."""
+    return Path.home() / ".local" / "bin" / ("printforge.cmd" if os.name == "nt" else "printforge")
+
+
+def _setup_shortcut(printer: Printer, launcher: dict, assume_yes: bool) -> None:
+    """A `printforge` command, so `printforge library` works from any terminal."""
+    printer.say("")
+    printer.say("== The printforge command ==")
+    path = _shortcut_path()
+    if path.exists() and SHORTCUT_MARK not in path.read_text(encoding="utf8", errors="replace"):
+        printer.say(f"{path} is already there and wasn't made by this setup; leaving it alone.")
+        return
+    argv = [launcher["command"], *launcher["args"]]
+    if printer.dry_run:
+        printer.would(f"write {path}")
+        return
+    if not _ask("Add a `printforge` command, so `printforge library` opens your prints?", default=True, assume_yes=assume_yes):
+        printer.say("Skipped the command.")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        path.write_text(f"@echo off\r\nrem {SHORTCUT_MARK}\r\n{subprocess.list2cmdline(argv)} %*\r\n", encoding="utf8", newline="")
+    else:
+        path.write_text(f'#!/bin/sh\n# {SHORTCUT_MARK}\nexec {shlex.join(argv)} "$@"\n', encoding="utf8")
+        path.chmod(0o755)
+    printer.say(f"Wrote {path}. Try: printforge library")
+    if str(path.parent) not in os.environ.get("PATH", "").split(os.pathsep):
+        printer.say(f"{path.parent} is not on your PATH yet. Run `uv tool update-shell`, then open a new terminal.")
+
+
 def run_setup(assume_yes: bool, dry_run: bool, local: str | None) -> int:
     printer = Printer(dry_run)
     printer.say("PrintForge setup")
@@ -493,6 +528,7 @@ def run_setup(assume_yes: bool, dry_run: bool, local: str | None) -> int:
     _setup_claude_desktop(printer, launcher, assume_yes, name)
     _setup_claude_code(printer, launcher, assume_yes, name)
     _setup_cursor(printer, launcher, assume_yes, name)
+    _setup_shortcut(printer, launcher, assume_yes)
 
     printer.say("")
     printer.say("== Checking everything ==")
@@ -545,6 +581,15 @@ def run_uninstall(dry_run: bool = False) -> int:
             if res is not None and getattr(res, "returncode", 1) == 0:
                 printer.say(f"Claude Code: removed {n}")
                 removed += 1
+
+    shortcut = _shortcut_path()
+    if shortcut.exists() and SHORTCUT_MARK in shortcut.read_text(encoding="utf8", errors="replace"):
+        if dry_run:
+            printer.would(f"delete {shortcut}")
+        else:
+            shortcut.unlink()
+            printer.say(f"Removed the printforge command ({shortcut})")
+        removed += 1
 
     if removed:
         printer.say("")

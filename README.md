@@ -111,15 +111,24 @@ saved inside the PrintForge folder.
 `printforge --http` without `--tunnel` serves on `http://127.0.0.1:8790/mcp/<secret>`
 for local clients, or for your own tunnel or reverse proxy.
 
-## The 5 tools
+## The 11 tools
 
 | Tool | What it does |
 | --- | --- |
 | `read_guide` | The modeling guide: rules the checker enforces, Customizer tips, printability advice |
-| `get_template(name="")` | List starter `.scad` templates, or fetch one by name |
-| `check_model(source, values?, views?)` | Validate and build a model with OpenSCAD; reports problems, hints, size, parameters, plus pictures (iso/front/back/side/top/bottom) so the AI sees what it built |
-| `open_viewer(name, source)` | Save the model and open it in the local 3D viewer, with sliders for any Customizer parameters |
-| `export_model(name, source?, values?, formats?, folder?)` | Save print-ready `.scad` / `.stl` / `.3mf` / `.png` files |
+| `get_template(kind="")` | The two blank layouts models are built from: with sliders, or without |
+| `check_model(name, code, parameters?, description?, tags?, values?, views?)` | Put the sliders and the shape code into the right layout, build it with OpenSCAD and save it to your library; reports problems, hints, size, parameters, plus pictures (iso/front/back/side/top/bottom) so the AI sees what it built |
+| `edit_model(name, edits, views?)` | Change a few lines of a saved model, with the same checks |
+| `import_file(path, name?, part?, slices?, views?)` | Measure a 3MF, STL or SCAD file you already have: sizes, parts, colors, slot depth and pictures. Keeps a copy in `~/PrintForge` |
+| `find_prints(query?, name?)` | Search your saved prints, or open one to change it or reuse its sizes |
+| `check_fit(first, second, at?, offset?, turn?, values?)` or `check_fit(space)` | Do two prints collide, and how big is the gap each way? |
+| `arrange_prints(name, prints, views?)` | Put several prints together in one space, and report any that collide |
+| `organize_prints(moves)` | Sort prints into folders |
+| `open_viewer(name?)` | Open a print in the local 3D viewer and save its `.scad`, `.stl` and `.3mf` files. With no name, opens your library |
+| `export_model(name, values?, formats?, folder?)` | Save files to another folder, in another format, or with other values |
+
+`check_model` also warns about things you would only notice after printing: undersides that
+need support, text that runs off its part, and fonts that aren't installed on your computer.
 
 ## The viewer
 
@@ -130,10 +139,32 @@ your installed OpenSCAD, write what to change, and click "Copy for AI". Paste
 it into your chat: the message carries your note and every slider you moved,
 so the AI acts on it straight away.
 
+**Colors.** Pick a color for each part of the model, from common filament colors or
+any other. **Save** keeps your sliders and colors, and writes new print files. The
+3MF has one part per color.
+
+**Several prints in one space.** Drag prints from the left sidebar into the 3D view, or
+click **+**. Drop one onto another to stand it on top or inside. Drag to move, or use the
+arrows and the **Turn** tool. Each print keeps its own sliders and colors on the right.
+**Save space** keeps the arrangement in your library, and **Export** writes it all as one
+`.scad`, `.stl` or `.3mf`, put together by OpenSCAD.
+
+**Your library.** Every print is on the page behind the PrintForge logo, with search.
+Drop a 3MF, STL or SCAD file on it to view it in color. Make folders and drag prints
+into them: they are real folders in `~/PrintForge`, so you can also sort them in Finder
+or File Explorer. Removed prints go to `~/PrintForge/.trash`. To open the library without an AI app:
+
+```
+uvx printforge library
+```
+
+`printforge setup` also adds a `printforge` command, so `printforge library` works.
+
 ## Where files go
 
 Models live under `~/PrintForge/<model-name>/` — the current source, every
-saved version, and anything from `export_model`.
+saved version, and the print files in `exports/`. Imported files are kept as
+`imported-<name>`.
 Override the location with the `PRINTFORGE_HOME` environment variable.
 
 ## Updates
@@ -148,10 +179,10 @@ On 0.2.0 or 0.2.1, which came before this, update once with
 
 ## Templates
 
-PrintForge ships several starter `.scad` templates, all MakerWorld (Bambu
-Lab) compatible. Some have Customizer sliders for things like size or text;
-others are fixed-size models. Ask the AI to list them (`get_template`) or
-just describe what you want and let it write from scratch.
+PrintForge has two blank templates, both in the layout MakerWorld (Bambu Lab) reads:
+one with sliders at the top, one without. The AI sends the sliders and the shape
+code separately, and PrintForge puts them in the right places. Just describe what
+you want.
 
 ## Troubleshooting
 
@@ -196,10 +227,23 @@ claude mcp add --scope user printforge-dev -- uv --directory "$(pwd)" run printf
 Edits to the checkout take effect the next time the AI app starts the server
 (restart Claude Desktop, or start a new Claude Code session).
 
-The viewer's third-party files (three.js and the Geist fonts) are committed under
-`src/printforge/web/vendor/` and ship inside the package, so installing
-PrintForge downloads nothing extra. To re-create or upgrade them from pinned npm
-versions (checked by sha512):
+The viewer is a React page in `ui/`, using Cloudflare's Kumo components and three.js. The
+built page is committed in `src/printforge/web/app/` and ships inside the package, so people
+who use PrintForge don't need Node. After changing `ui/`, build it again:
+
+```
+cd ui && pnpm install && pnpm build
+```
+
+Test it in a real browser with the Playwright CLI:
+
+```
+uv run python scripts/e2e_viewer.py
+uv run python scripts/e2e_space.py
+```
+
+The Geist fonts are committed in `src/printforge/web/vendor/`. To re-create or upgrade them
+from the pinned npm version (checked by sha512):
 
 ```
 uv run python scripts/vendor_web.py          # fetch and write

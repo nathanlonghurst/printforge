@@ -14,7 +14,6 @@ from mcp import Client
 
 from printforge import cli, http_server, server, workspace
 
-MODEL = "cube([10, 10, 5]);"
 
 
 def _free_port() -> int:
@@ -62,12 +61,14 @@ def test_wrong_secret_is_404(http_url):
 async def test_remote_exports_stay_in_printforge_folder(http_url, tmp_path):
     base, path = http_url
     async with Client(base + path) as client:
-        bad = await client.call_tool("export_model", {"name": "cube", "source": MODEL, "formats": ["scad"], "folder": str(tmp_path / "elsewhere")})
+        made = await client.call_tool("check_model", {"name": "cube", "code": "cube([20, 10, 5]);"})
+        assert not made.is_error
+        bad = await client.call_tool("export_model", {"name": "cube", "formats": ["scad"], "folder": str(tmp_path / "elsewhere")})
         assert bad.is_error
         assert not (tmp_path / "elsewhere").exists()
 
         inside = workspace.home() / "mine"
-        ok = await client.call_tool("export_model", {"name": "cube", "source": MODEL, "formats": ["scad"], "folder": str(inside)})
+        ok = await client.call_tool("export_model", {"name": "cube", "formats": ["scad"], "folder": str(inside)})
         assert not ok.is_error
         assert (inside / "cube.scad").exists()
 

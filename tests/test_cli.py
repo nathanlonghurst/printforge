@@ -199,3 +199,18 @@ def test_uninstall_removes_only_printforge_entries(tmp_path, monkeypatch, capsys
     assert "removed printforge, printforge-dev" in out
     code, out, _ = run_cli(["uninstall"], capsys)
     assert "Nothing to remove" in out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs a shell script")
+def test_shortcut_runs_and_is_removed(tmp_path):
+    from printforge import setup_wizard
+
+    printer = setup_wizard.Printer(dry_run=False)
+    path = setup_wizard._shortcut_path()
+    setup_wizard._setup_shortcut(printer, {"command": sys.executable, "args": ["-m", "printforge.cli"]}, assume_yes=True)
+    out = subprocess.run([str(path), "--version"], capture_output=True, text=True)
+    assert out.stdout.strip() == __version__
+
+    path.write_text("#!/bin/sh\necho mine\n")  # somebody else's command
+    setup_wizard._setup_shortcut(printer, {"command": "x", "args": []}, assume_yes=True)
+    assert "mine" in path.read_text()

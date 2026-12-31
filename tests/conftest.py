@@ -29,3 +29,11 @@ def no_real_claude_cli(monkeypatch):
     from printforge import setup_wizard
 
     monkeypatch.setattr(setup_wizard, "_claude_cli", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _shortcut_in_tmp(tmp_path, monkeypatch):
+    """`printforge setup` must never write into the real ~/.local/bin."""
+    from printforge import setup_wizard
+
+    monkeypatch.setattr(setup_wizard, "_shortcut_path", lambda: tmp_path / "bin" / "printforge")

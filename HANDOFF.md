@@ -41,6 +41,26 @@ with a fixed OpenAI loop). Negatune is read-only reference: never edit it.
 Also: **nothing is pushed to GitHub and nothing is published until the owner
 says so.** Test everything locally first.
 
+## Decisions (from the owner, 2026-12-31)
+
+(The plan page has private notes in it, so it stays on the owner's Mac and out of git.) The AI measures an existing file
+and makes a clean new model; it never edits someone else's mesh. Whole files come in by
+path, not through the chat, so SCAD files on disk have no 300,000 character limit (the
+other static rules still apply). A copy is kept, marked as imported.
+
+- **Templates are blank forms, not example objects** (this replaces decision 3 above).
+  The AI sends `parameters` and `code` separately; `sections.assemble` lays them out.
+- **The AI can start from scratch**: no file or template is needed to make a print.
+- **Library:** every print is kept, shown and searchable on the viewer's `/` page and
+  through `find_prints`. Only the user can remove one, and it goes to `.trash`.
+- **Print files are saved without asking** by `open_viewer` and the page's Save button.
+- `printforge library` opens the page with no AI app; setup adds the command.
+- **Real components:** the owner asked for Cloudflare or Vercel components. Vercel's Geist
+  components aren't on npm, so the page uses Cloudflare's Kumo, with Geist fonts.
+- **Spaces:** several prints in one view, dragged in from the left sidebar, exported as one
+  file that OpenSCAD puts together.
+- **New or changed AI tools need the owner's OK first.**
+
 ## Layout
 
 ```
@@ -51,30 +71,47 @@ src/printforge/
   params.py      Customizer parse + apply_values (rewrite defaults in place)
   openscad.py    find the program, build stl/3mf/png, Manifold flag detection
   diagnose.py    stderr -> fatal warnings + "Fix:" advice + numbered excerpt
+  importer.py    import_file: read 3MF/STL/SCAD safely, measure, report, load_parts for the viewer
+  slicing.py     cut a mesh with a plane: outlines, holes, pocket depth
   stl.py         facet count + bounding box
   scadtext.py    strip comments/strings, brace depth
   workspace.py   ~/PrintForge/<slug>/ (PRINTFORGE_HOME overrides): source, versions
-  viewer.py      local HTTP viewer (sub-agent: viewer)
-  web/           viewer page (Geist look, plain CSS) + vendor/ (three.js, Geist fonts)
-                 vendor/ comes from scripts/vendor_web.py (pinned npm versions + sha512);
-                 CI runs it with --check. Never hand-copy files into vendor/.
+  sections.py    two boxes -> one .scad in the template layout, and split() back again
+  colormesh.py   colored parts: read 3MF, recolor, pack for the page, write 3MF/STL
+  lettering.py   reads the .csg: fonts that aren't installed, text running off its part
+  overhangs.py   undersides that need support, from the mesh
+  fit.py         do two placed prints collide, and the gap each way (OpenSCAD intersections)
+  library.py     list, search, pictures, print files, folders, trash and restore
+  viewer.py      local HTTP viewer: library page, model pages, import, save, download
+  space.py       several prints -> one .scad (each print a module, sliders at the top)
+  web/           index.html (one page for /, /m/<slug> and /space), app/ and vendor/.
+                 app/ is built from ui/ and committed: never edit it by hand.
+                 vendor/ (Geist fonts) comes from scripts/vendor_web.py. CI checks both.
   cli.py         `printforge` (stdio server), `--http [--tunnel]`, `setup`, `doctor`
   http_server.py Streamable HTTP mode + cloudflared tunnel
   guide.md       what the AI reads via read_guide
+  templates/     parametric.scad and fixed.scad: blank layouts with {{slots}}
+ui/              the viewer's source: React + Cloudflare Kumo + three.js. `pnpm build` (never
+                 npm). Stage.js is the 3D view, Editor.jsx the space, Library.jsx the library.
 docs/            GitHub Pages site (printforge.nathan-longhurst.com/): index.html landing
                  page, install.sh (Mac/Linux), install.ps1 + Install-PrintForge.bat (Windows).
                  Tested on fresh runners by .github/workflows/installer.yml.
-  templates/     *.scad starter models (sub-agent: templates)
 tests/
 .github/workflows/  ci.yml, release.yml (sub-agent: setup)
 ```
 
-## The 5 tools
+## The 11 tools
 
-`read_guide`, `get_template(name="")`, `check_model(source, values?, views?)`
-(returns the JSON report, then pictures of the built mesh so the AI always sees
-what it made), `open_viewer(name, source)`,
-`export_model(name, source?, values?, formats?, folder?)`.
+`read_guide`, `get_template(kind="")`,
+`check_model(name, code, parameters?, description?, tags?, values?, views?)` (lays out,
+builds and saves the model; returns the JSON report, then pictures so the AI always sees
+what it made), `import_file(path, name?, part?, slices?, views?)` (measures an existing
+3MF/STL/SCAD), `find_prints(query?, name?)`, `open_viewer(name?)` (also writes the print
+files), `export_model(name, values?, formats?, folder?)`.
+
+Added 2026-12-31 with the owner's OK: `edit_model(name, edits, views?)` (swap lines, then the
+check_model path), `check_fit(first, second, at?, offset?, turn?, values?, space?, views?)`,
+`arrange_prints(name, prints, views?)`, `organize_prints(moves)`.
 
 ## Contracts between parts
 
@@ -85,12 +122,30 @@ what it made), `open_viewer(name, source)`,
   renders. Kinds: `slider` (min/max/step), `number`, `choice` (options
   `[{value,label}]`), `bool`, `text` (max_length), `vector`. Skip `hidden`.
 - `params.apply_values(source, {name: value}) -> source`; raises `ParamError`.
+- **Folders on disk are the truth.** A folder with `meta.json` is a print; any other is for
+  sorting. `workspace.locate(slug)` finds a print wherever it sits (creates nothing), so
+  slugs stay unique across folders. Never build a path as `home() / slug`.
+- `importer.run(path, name, part, slices, root, pictures) -> (report, stl)`; raises
+  `ImportFileError` with a message for the AI. `importer.load_parts(slug)` gives the stored
+  file as `colormesh.Part`s in build plate positions.
+- Imports live in `imported-<name>/` (`-2`, `-3` if a different file has that name), with
+  `kind: "imported"`, `file`, `size_mm` and `measurements` in meta.json. `built.mesh` is
+  what OpenSCAD made from an imported .scad. `save_model` refuses to write there.
 - `workspace.save_model(name, source) -> slug`, `load_source(slug)`,
   `load_meta(slug)`.
 - `viewer.open_model(slug, open_browser=True) -> url`. Starts the server once
   (daemon thread, 127.0.0.1, free port) and returns the page URL.
-- Template files start with `// title: ...`, `// description: ...`,
-  `// tags: ...` lines; `server._templates()` reads them.
+- `sections.assemble(title, code, parameters, description, tags) -> (source, problems)`;
+  `sections.split(source)` gives the same fields back.
+- `/api/render/<slug>` returns `colormesh.pack` bytes (JSON header + float32 triangles),
+  not STL. `ui/src/mesh.js` unpacks it.
+- Colors: a `// color` parameter is a normal value in the .scad. A color written in the
+  code is swapped by `meta["colors"]` ({old: new}), which only touches the 3MF and the page.
+- A space is a normal print with `meta["space"]`: a list of `{slug, values, colors, item, x, y,
+  z, rx, ry, rz}`, placed as `translate([x,y,z]) rotate([rx,ry,rz])` around the print's own
+  origin. `POST /api/space/{save,export}`. `save_model` drops the list when the AI rewrites the
+  code. Imported meshes over 60,000 triangles are placed but not merged, and have no .scad.
+- `colormesh.CUT_FACE` is the green OpenSCAD gives uncolored cut faces. It is never a real color.
 
 ## Environment
 
@@ -104,6 +159,8 @@ what it made), `open_viewer(name, source)`,
 
 ```
 uv run pytest                          # all tests
+uv run python scripts/e2e_viewer.py    # the page and library, in a real browser
+uv run python scripts/e2e_space.py     # spaces; both can run at the same time
 uv run printforge --version
 claude mcp add printforge -- uv --directory ~/Desktop/printforge run printforge   # try it live in Claude Code
 ```
@@ -127,7 +184,8 @@ Known gaps:
   work; not yet seen on a physical PC. Claude Desktop on Windows is also untried by a person.
 - ChatGPT/claude.ai connector flow not yet tried by a person; Cloudflare quick-tunnel names
   currently take minutes to resolve (PrintForge waits for DNS before showing the link).
-- No overhang/support check.
+- The overhang check is an estimate from the mesh, not a slicer. It was never compared with a print.
+- OpenSCAD 2021.01 has no fontmetrics(), so there a missing font still passes.
 
 0.2.1: the AI asks what to build before designing; check_model returns pictures of every
 build and tells the AI to compare them with the request; the viewer's "Copy for AI" button
@@ -145,7 +203,11 @@ run `printforge@latest setup`. People on 0.2.0/0.2.1 need `uv cache clean printf
   scripts/e2e_self_update.py (real hand-off, stdio + offline + --http) and
   scripts/e2e_viewer.py (Playwright CLI clicks through the viewer in Chrome). Both run on a Mac too.
 - Windows installs OpenSCAD Nightly (suite: 33 s vs 377 s on 2021.01, which has no Manifold).
-- The viewer draws only on change (requestRender in app.js); call it after changing the scene.
+- The viewer draws only on change (`draw()` in ui/src/Stage.js); call it after changing the scene.
 - Self-update refreshes uv's index first, so updates arrive right after a release.
+
+0.3.0 (2026-12-31): reading existing files, the library with folders, spaces, colors, blank
+templates, the React page in ui/, and 11 tools (was 5). The owner's own Claude app and Claude
+Code run this folder as `printforge-dev`.
 
 Next: owner tests from the landing page on a clean machine; then the items above.

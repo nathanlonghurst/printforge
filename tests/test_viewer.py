@@ -96,14 +96,15 @@ def test_get_model_json_404_for_unknown_slug():
 
 
 @pytest.mark.skipif(not _has_openscad(), reason="OpenSCAD not installed")
-def test_render_ok_returns_stl():
+def test_render_ok_returns_mesh():
     slug = workspace.save_model("Test cube", MODEL_SOURCE)
     base = viewer.ensure_running()
     token = viewer._token
     status, body, headers = _post(f"{base}/api/m/{slug}/render", {"values": {"width": 30}}, token=token)
     assert status == 200
-    assert body.startswith(b"solid")
-    assert headers.get("Content-Type") == "model/stl"
+    size = int.from_bytes(body[:4], "little")
+    assert json.loads(body[4 : 4 + size])["parts"][0]["triangles"] == 12
+    assert headers.get("Content-Type") == viewer.MESH_TYPE
 
 
 @pytest.mark.skipif(not _has_openscad(), reason="OpenSCAD not installed")
@@ -175,3 +176,19 @@ def test_download_scad_contains_applied_value():
     assert "width = 42;" in text
     assert "Content-Disposition" in headers
     assert "attachment" in headers["Content-Disposition"]
+
+
+@pytest.mark.skipif(not _has_openscad(), reason="OpenSCAD not installed")
+def test_save_keeps_values_and_colors_as_a_new_version():
+    slug = workspace.save_model("Test cube", MODEL_SOURCE)
+    base = viewer.ensure_running()
+    token = viewer._token
+    status, body, _ = _post(f"{base}/api/m/{slug}/save", {"values": {"width": 30}, "colors": {"": "#c12e1f", "x": "#000000"}}, token=token)
+    assert status == 200 and json.loads(body)["version"] == 2
+    data = json.loads(_get(f"{base}/api/m/{slug}", token=token)[1])
+    assert data["values"]["width"] == 30 and data["colors"] == {"": "#C12E1F"}
+    exports = workspace.model_dir(slug) / "exports"
+    assert sorted(p.name for p in exports.iterdir()) == [f"{slug}.{f}" for f in ("3mf", "scad", "stl")]
+    assert "width = 30;" in (exports / f"{slug}.scad").read_text()
+    status, _, _ = _post(f"{base}/api/m/{slug}/save", {"values": {"width": 9999}}, token=token)
+    assert status == 422 and workspace.load_meta(slug)["version"] == 2

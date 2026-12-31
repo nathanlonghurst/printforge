@@ -66,10 +66,25 @@ def _run_uninstall(argv: list[str]) -> int:
     return run_uninstall(dry_run=args.dry_run)
 
 
+def _run_library(argv: list[str]) -> int:
+    from . import viewer
+
+    parser = argparse.ArgumentParser(prog="printforge library", description="Open your saved prints in the browser.")
+    parser.add_argument("--no-browser", action="store_true", help="only print the address")
+    args = parser.parse_args(argv)
+    url = viewer.open_library(open_browser=not args.no_browser)
+    print(f"Your prints: {url}\nLeave this window open while you use the page. Press Ctrl+C to stop.", flush=True)
+    try:
+        viewer.wait()
+    except KeyboardInterrupt:
+        print()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
 
-    if not argv or argv[0] == "serve" or "--http" in argv:
+    if not argv or argv[0] in ("serve", "library") or "--http" in argv:
         from . import update
 
         update.maybe_hand_off(argv)  # newer version on PyPI? run that one instead
@@ -89,6 +104,8 @@ def main(argv: list[str] | None = None) -> None:
     if command in ("-V", "--version"):
         _run_version()
         return
+    if command == "library":
+        sys.exit(_run_library(rest))
     if command == "doctor":
         sys.exit(_run_doctor(rest))
     if command == "setup":
@@ -97,12 +114,13 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(_run_uninstall(rest))
     if command in ("-h", "--help"):
         print(
-            "usage: printforge [serve|doctor|setup] [options]\n"
+            "usage: printforge [serve|library|doctor|setup] [options]\n"
             "\n"
             "  (no command) or serve   run the MCP server over stdio\n"
             "  --http [--tunnel] [--port N]\n"
             "                          serve over HTTP for ChatGPT / claude.ai;\n"
             "                          --tunnel prints a public https URL\n"
+            "  library                 open your saved prints in the browser\n"
             "  doctor [--json]         report on the PrintForge environment\n"
             "  setup [--yes] [--dry-run] [--local PATH]\n"
             "                          interactive setup wizard\n"

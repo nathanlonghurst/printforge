@@ -49,6 +49,7 @@ class BuildResult:
     stderr: str
     seconds: float
     warnings: list[str] = field(default_factory=list)
+    also: dict[str, bytes] = field(default_factory=dict)  # extra formats from the same run
 
 
 def install_help() -> str:
@@ -134,6 +135,12 @@ def fast_flags() -> tuple[str, ...]:
     return ()
 
 
+@functools.cache
+def _keep_parts_flags() -> tuple[str, ...]:
+    """Export top-level shapes as separate solids instead of one merged one."""
+    return ("--enable=lazy-union",) if "lazy-union" in _help_text() else ()
+
+
 def _needs_virtual_display() -> bool:
     return platform.system() == "Linux" and not os.environ.get("DISPLAY") and shutil.which("xvfb-run") is not None
 
@@ -147,13 +154,20 @@ def _crashed(returncode: int) -> bool:
     return returncode < 0 or returncode >= 0xC0000000
 
 
-def _run(source: str, suffix: str, extra: list[str], timeout: float) -> BuildResult:
+def _run(
+    source: str, suffix: str, extra: list[str], timeout: float, also: tuple[str, ...] = (), files: dict[str, bytes] | None = None
+) -> BuildResult:
     exe = find_openscad()
     with tempfile.TemporaryDirectory(prefix="printforge-") as tmp:
         src = Path(tmp) / "model.scad"
         out = Path(tmp) / f"out{suffix}"
         src.write_text(source, encoding="utf8")
-        cmd = [exe, *fast_flags(), *extra, "-o", str(out), str(src)]
+        for file, data in (files or {}).items():
+            Path(tmp, file).write_bytes(data)
+        cmd = [exe, *fast_flags(), *extra, "-o", str(out)]
+        for fmt in also:
+            cmd += ["-o", str(Path(tmp) / f"also.{fmt}")]
+        cmd.append(str(src))
         if suffix == ".png" and _needs_virtual_display():
             cmd = ["xvfb-run", "-a", *cmd]
         started = time.monotonic()
@@ -183,26 +197,49 @@ def _run(source: str, suffix: str, extra: list[str], timeout: float) -> BuildRes
             else:
                 why = "OpenSCAD finished but wrote no output."
             raise BuildError(why, stderr=stderr)
-        return BuildResult(out.read_bytes(), stderr, round(seconds, 2), diagnose.other_warnings(stderr))
+        extras = {fmt: path.read_bytes() for fmt in also if (path := Path(tmp) / f"also.{fmt}").exists()}
+        return BuildResult(out.read_bytes(), stderr, round(seconds, 2), diagnose.other_warnings(stderr), extras)
 
 
-def build(source: str, fmt: str = "stl", timeout: float = DEFAULT_TIMEOUT) -> BuildResult:
+def build(
+    source: str,
+    fmt: str = "stl",
+    timeout: float = DEFAULT_TIMEOUT,
+    also: tuple[str, ...] = (),
+    keep_parts: bool = False,
+    files: dict[str, bytes] | None = None,
+    binary: bool = False,
+) -> BuildResult:
     """Compile to a mesh. fmt is 'stl' (binary is not portable across versions,
-    so ASCII) or '3mf'."""
-    return _run(source, f".{fmt}", [], timeout)
+    so ASCII) or '3mf'. also: more formats to write in the same run.
+    files: meshes our own code (never the user's) may import by name.
+    binary: exact STL coordinates, for meshes that are only read back here."""
+    extra = [*(_keep_parts_flags() if keep_parts else ()), *(("--export-format", "binstl") if binary else ())]
+    return _run(source, f".{fmt}", extra, timeout, also, files)
 
 
-def render_mesh_png(stl: bytes, view: str = "iso", size: int = 512, timeout: float = DEFAULT_TIMEOUT) -> bytes:
-    """Picture of an already-built mesh. Much cheaper than render_png on a heavy
-    model, because OpenSCAD only has to draw the triangles, not rebuild them."""
+def render_mesh_png(mesh, view: str = "iso", size: int = 512, timeout: float = DEFAULT_TIMEOUT) -> bytes:
+    """Picture of an already-built mesh: STL bytes, or colormesh Parts to keep
+    their colors. Much cheaper than render_png on a heavy model, because
+    OpenSCAD only has to draw the triangles, not rebuild them."""
+    from . import colormesh
+
+    colored = not isinstance(mesh, bytes)
+    files = {"mesh0.stl": mesh}
+    scene = 'import("mesh0.stl");\n'
+    if colored:
+        files = {f"mesh{i}.stl": colormesh.to_stl([part]) for i, part in enumerate(mesh)}
+        scene = "".join(f'color("{part.color or "#8FB4FF"}") import("mesh{i}.stl");\n' for i, part in enumerate(mesh))
     camera = CAMERA_VIEWS.get(view, CAMERA_VIEWS["iso"])
     exe = find_openscad()
     with tempfile.TemporaryDirectory(prefix="printforge-") as tmp:
-        Path(tmp, "mesh.stl").write_bytes(stl)
+        for file, data in files.items():
+            Path(tmp, file).write_bytes(data)
         src = Path(tmp) / "view.scad"
-        src.write_text('import("mesh.stl");\n', encoding="utf8")
+        src.write_text(scene, encoding="utf8")
         out = Path(tmp) / "out.png"
-        cmd = [exe, *fast_flags(), "--render", f"--imgsize={size},{size}", "--autocenter", "--viewall",
+        # One color's triangles are an open shell, which --render refuses; the preview draws it fine.
+        cmd = [exe, *fast_flags(), *([] if colored else ["--render"]), f"--imgsize={size},{size}", "--autocenter", "--viewall",
                "--colorscheme=Tomorrow", f"--camera={camera}", "-o", str(out), str(src)]
         if _needs_virtual_display():
             cmd = ["xvfb-run", "-a", *cmd]

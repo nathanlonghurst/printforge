@@ -6,3 +6,4 @@ build/
 .pytest_cache/
 .playwright-mcp/
 *.egg-info/
+ui/node_modules/

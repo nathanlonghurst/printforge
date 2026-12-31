@@ -11,6 +11,7 @@ desktop app and a MakerWorld listing:
     size = 10;  // [5:Small, 10:Large] dropdown with labels
     shape = "round"; // [round, square] dropdown of strings
     label = "Hi"; // 12                text box, max length 12
+    paint = "#C12E1F"; // color        color picker (MakerWorld's syntax)
     hollow = true;                     checkbox
     count = 3;                         plain number box
     /* [Hidden] */                     not shown to the user
@@ -35,6 +36,8 @@ NUMBER_RE = re.compile(r"^-?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$")
 STRING_RE = re.compile(r'^"((?:[^"\\]|\\.)*)"$')
 VECTOR_RE = re.compile(r"^\[\s*(-?[\d.eE+-]+\s*(,\s*-?[\d.eE+-]+\s*)*)?\]$")
 
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
 HIDDEN_GROUPS = {"hidden"}
 
 
@@ -45,7 +48,7 @@ class ParamError(ValueError):
 @dataclass
 class Param:
     name: str
-    kind: str  # "slider" | "number" | "choice" | "bool" | "text" | "vector"
+    kind: str  # "slider" | "number" | "choice" | "bool" | "text" | "color" | "vector"
     value: float | int | str | bool | list
     label: str = ""
     group: str = "Parameters"
@@ -117,6 +120,9 @@ def _apply_annotation(param: Param, annotation: str) -> None:
         return
     if param.kind == "text" and re.fullmatch(r"\d+", annotation):
         param.max_length = int(annotation)
+        return
+    if param.kind == "text" and annotation.lower() == "color" and COLOR_RE.match(str(param.value)):
+        param.kind = "color"
         return
     m = re.fullmatch(r"\[(.*)\]", annotation)
     if not m:
@@ -225,6 +231,10 @@ def _encode(param: Param, value) -> str:
         if "\n" in value or "\r" in value:
             raise ParamError(f"{param.name}: text must be a single line")
         return json.dumps(value, ensure_ascii=False)
+    if kind == "color":
+        if not isinstance(value, str) or not COLOR_RE.match(value):
+            raise ParamError(f"{param.name}: expected a color like \"#C12E1F\", got {value!r}")
+        return json.dumps(value.upper())
     if kind == "vector":
         if not isinstance(value, list) or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
             raise ParamError(f"{param.name}: expected a list of numbers, got {value!r}")

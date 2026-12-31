@@ -101,3 +101,12 @@ def test_text_escaping_round_trips():
 def test_no_parameters_is_fine():
     assert params.parse("cube(10);") == []
     assert params.apply_values("cube(10);", None) == "cube(10);"
+
+
+def test_color_parameter():
+    source = 'paint = "#c12e1f"; // color\nword = "red"; // color\ncube(1);'
+    paint, word = params.parse(source)
+    assert paint.kind == "color" and word.kind == "text"
+    assert 'paint = "#00AE42"; // color' in params.apply_values(source, {"paint": "#00ae42"})
+    with pytest.raises(params.ParamError):
+        params.apply_values(source, {"paint": "red"})

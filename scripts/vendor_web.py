@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Fetch the viewer's third-party files (three.js, Geist fonts) into
+"""Fetch the viewer's Geist fonts into
 src/printforge/web/vendor/, from pinned npm package versions.
+
+(The page itself, with three.js and Cloudflare's Kumo components, is built from ui/.)
 
 The files are committed and ship inside the printforge package, so people who
 *use* PrintForge never download anything at runtime. This script is for
@@ -34,17 +36,6 @@ REGISTRY = "https://registry.npmjs.org"
 
 # name -> version, sha512 integrity (as npm reports it), {path in tarball: path under vendor/}
 PACKAGES: dict[str, dict] = {
-    "three": {
-        "version": "0.186.0",
-        "integrity": "sha512-cr/fIM2ddMSVbYVgkfD4jLJv7Fh/8ZTjvo+7gQeSVGUZHxpx9FDwoL5iC7hUz/LiRA8wMbqfnb90xKfm1/HHkQ==",
-        "files": {
-            "package/build/three.module.js": "three/three.module.js",
-            "package/build/three.core.js": "three/three.core.js",
-            "package/examples/jsm/loaders/STLLoader.js": "three/STLLoader.js",
-            "package/examples/jsm/controls/OrbitControls.js": "three/OrbitControls.js",
-            "package/LICENSE": "three/LICENSE",
-        },
-    },
     "geist": {
         "version": "1.10.0",
         "integrity": "sha512-se//HRh8eqvCv5jtWppNgmtAegg9tDHEfLJJcd7uJTDD0PLNwD3HcLQISGXzksmKGEEqSOK2mAxU3foHLI1fjQ==",

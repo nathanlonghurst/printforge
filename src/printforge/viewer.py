@@ -25,6 +25,8 @@ import logging
 import mimetypes
 import os
 import secrets
+import sys
+import tempfile
 import threading
 import urllib.parse
 import webbrowser
@@ -33,14 +35,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import check as check_mod
-from . import openscad, params, workspace
+from . import colormesh, library, openscad, params, space, stl, workspace
 
 logger = logging.getLogger("printforge.viewer")
 
 WEB_DIR = Path(__file__).parent / "web"
 MAX_CACHE = 24
+MAX_BODY = 8_000_000  # the largest thing the page sends is a small picture
 
 _lock = threading.Lock()
+class _Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # a closed tab is not an error
+            super().handle_error(request, client_address)
+
+
 _server: ThreadingHTTPServer | None = None
 _thread: threading.Thread | None = None
 _token: str = ""
@@ -145,13 +154,18 @@ class Handler(BaseHTTPRequestHandler):
         return bool(_token) and secrets.compare_digest(supplied, _token)
 
     def _read_json_body(self) -> dict:
+        raw = self._read_body()
+        body = json.loads(raw.decode("utf8")) if raw else {}
+        if not isinstance(body, dict):
+            raise ValueError("expected a JSON object")
+        return body
+
+    def _read_body(self) -> bytes:
         length = int(self.headers.get("Content-Length") or 0)
-        if length <= 0:
-            return {}
-        raw = self.rfile.read(length)
-        if not raw:
-            return {}
-        return json.loads(raw.decode("utf8"))
+        if length > MAX_BODY:
+            self.close_connection = True
+            raise ValueError("request is too large")
+        return self.rfile.read(length) if length > 0 else b""
 
     # ---- routing -------------------------------------------------------
     def do_GET(self):  # noqa: N802
@@ -161,8 +175,10 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
 
-        if path.startswith("/m/"):
-            return self._serve_page(path[len("/m/"):])
+        if path == "/":
+            return self._serve_page("index.html")
+        if path.startswith("/m/") or path == "/space":
+            return self._serve_page("index.html")
         if path.startswith("/static/"):
             return self._serve_static(path[len("/static/"):])
         if path.startswith("/api/"):
@@ -183,8 +199,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._api_post(parsed.path)
 
     # ---- page / static ---------------------------------------------------
-    def _serve_page(self, slug: str) -> None:
-        index = WEB_DIR / "index.html"
+    def _serve_page(self, page: str) -> None:
+        index = WEB_DIR / page
         data = index.read_bytes()
         self._send_bytes(200, data, _content_type(index))
 
@@ -199,107 +215,354 @@ class Handler(BaseHTTPRequestHandler):
     # ---- JSON API ----------------------------------------------------
     def _api_get(self, path: str, query: dict) -> None:
         parts = [p for p in path.split("/") if p]
+        if parts == ["api", "library"]:
+            return self._send_json(200, {"items": library.entries(), "folders": library.folders(), "home": library.short_home()})
         # parts: ["api", "m", "<slug>", ...]
         if len(parts) >= 3 and parts[0] == "api" and parts[1] == "m":
             slug = parts[2]
             rest = parts[3:]
             if not rest:
                 return self._api_get_model(slug)
+            if rest == ["thumb"]:
+                path_ = library.thumb_path(slug)
+                if path_ is None:
+                    return self._send_json(404, {"ok": False, "error": "No picture yet."})
+                return self._send_bytes(200, path_.read_bytes(), "image/png")
             if rest == ["version"]:
                 return self._api_get_version(slug)
             if rest == ["download"]:
                 fmt = (query.get("format") or ["scad"])[0]
                 values_raw = (query.get("values") or ["{}"])[0]
-                return self._api_download(slug, fmt, values_raw)
+                colors_raw = (query.get("colors") or ["{}"])[0]
+                return self._api_download(slug, fmt, values_raw, colors_raw, (query.get("item") or [""])[0])
         self._send_json(404, {"ok": False, "error": "Unknown endpoint."})
 
     def _api_post(self, path: str) -> None:
         parts = [p for p in path.split("/") if p]
+        if parts == ["api", "import"]:
+            return self._api_import()
+        if len(parts) == 3 and parts[:2] == ["api", "space"]:
+            return self._api_space(parts[2])
+        if len(parts) == 3 and parts[:2] == ["api", "folders"]:
+            return self._api_folders(parts[2])
+        if len(parts) == 4 and parts[:2] == ["api", "trash"] and parts[3] == "restore":
+            slug = library.restore(parts[2])
+            if slug is None:
+                return self._send_json(409, {"ok": False, "error": "It could not be put back. Another print may use that name now."})
+            return self._send_json(200, {"ok": True, "slug": slug})
         if len(parts) == 4 and parts[0] == "api" and parts[1] == "m":
             slug, action = parts[2], parts[3]
+            if action == "thumb":
+                return self._api_save_thumb(slug)
+            if action == "trash":
+                trash_id = library.trash(slug)
+                if trash_id is None:
+                    return self._send_json(404, {"ok": False, "error": f"No saved model named {slug!r}."})
+                return self._send_json(200, {"ok": True, "trash_id": trash_id})
             try:
                 body = self._read_json_body()
             except (ValueError, json.JSONDecodeError):
                 return self._send_json(400, {"ok": False, "error": "Invalid JSON body."})
             if action == "render":
                 return self._api_render(slug, body)
+            if action == "save":
+                return self._api_save(slug, body)
         self._send_json(404, {"ok": False, "error": "Unknown endpoint."})
 
+    def _api_space(self, action: str) -> None:
+        """Save or export several prints placed together (see space.py)."""
+        try:
+            body = self._read_json_body()
+        except (ValueError, json.JSONDecodeError):
+            return self._send_json(400, {"ok": False, "error": "Invalid JSON body."})
+        name = " ".join(str(body.get("name") or "").split())[:60] or "Space"
+        fmt = body.get("format")
+        if action not in ("export", "save") or (action == "export" and fmt not in ("scad", "stl", "3mf")):
+            return self._send_json(404, {"ok": False, "error": "Unknown endpoint."})
+        try:
+            with _build_lock:
+                objects = space.clean(body.get("objects"))
+                if action == "save":
+                    slug = space.save(name, objects, workspace.slugify(body["replacing"]) if body.get("replacing") else "")
+                    return self._send_json(200, {"ok": True, "slug": slug, "version": workspace.load_meta(slug).get("version")})
+                data, note = space.export(name, objects, fmt)
+        except (space.SpaceError, openscad.BuildError) as exc:
+            return self._send_json(422, {"ok": False, "error": str(exc)})
+        except openscad.OpenSCADNotFound as exc:
+            return self._send_json(500, {"ok": False, "error": str(exc)})
+        except OSError as exc:
+            return self._send_json(500, {"ok": False, "error": f"The computer refused: {exc.strerror or exc}"})
+        self._send_bytes(200, data, "application/octet-stream", {"X-PrintForge-Note": note} if note else None)
+
+    def _api_folders(self, action: str) -> None:
+        try:
+            body = self._read_json_body()
+        except (ValueError, json.JSONDecodeError):
+            return self._send_json(400, {"ok": False, "error": "Invalid JSON body."})
+        folder, name = str(body.get("folder") or ""), str(body.get("name") or "")
+        try:
+            with _build_lock:  # never move a print while its files are being written
+                if action == "create":
+                    folder = library.create_folder(name, folder)
+                elif action == "rename":
+                    folder = library.rename_folder(folder, name)
+                elif action == "remove":
+                    folder = library.remove_folder(folder)
+                elif action == "move":
+                    library.move(str(body.get("slug") or ""), folder)
+                else:
+                    return self._send_json(404, {"ok": False, "error": "Unknown endpoint."})
+        except library.FolderError as exc:
+            return self._send_json(409, {"ok": False, "error": str(exc)})
+        except OSError as exc:
+            return self._send_json(500, {"ok": False, "error": f"The computer refused: {exc.strerror or exc}"})
+        self._send_json(200, {"ok": True, "folder": folder})
+
+    def _not_found(self, slug: str) -> None:
+        self._send_json(404, {"ok": False, "error": f"No saved model named {slug!r}."})
+
     def _api_get_model(self, slug: str) -> None:
-        source = workspace.load_source(slug)
-        if source is None:
-            return self._send_json(404, {"ok": False, "error": f"No saved model named {slug!r}."})
+        if not library.exists(slug):
+            return self._not_found(slug)
         meta = workspace.load_meta(slug)
-        visible = [p.to_dict() for p in params.parse(source) if not p.hidden]
-        values = {p.name: p.value for p in params.parse(source) if not p.hidden}
+        imported = meta.get("kind") == "imported"
+        source = None if imported else workspace.load_source(slug)
+        if source is None and not imported:
+            return self._not_found(slug)
+        visible = [] if imported else [p for p in params.parse(source) if not p.hidden]
         self._send_json(200, {
             "name": meta.get("name", slug),
             "slug": slug,
             "version": meta.get("version"),
+            "kind": "imported" if imported else "model",
+            "file": meta.get("file"),
             "source": source,
-            "parameters": visible,
-            "values": values,
+            "parameters": [p.to_dict() for p in visible],
+            "values": {p.name: p.value for p in visible},
+            "colors": meta.get("colors") or {},
+            "space": meta.get("space"),
         })
 
     def _api_get_version(self, slug: str) -> None:
-        meta = workspace.load_meta(slug)
+        meta = workspace.load_meta(slug) if library.exists(slug) else {}
         self._send_json(200, {"version": meta.get("version")})
 
+    def _api_import(self) -> None:
+        """A file the user dropped on the library page."""
+        from . import importer
+
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        name = Path((query.get("name") or [""])[0].replace("\\", "/")).name
+        left = int(self.headers.get("Content-Length") or 0)
+        too_big = left > importer.MAX_FILE_BYTES
+        if too_big or Path(name).suffix.lower().lstrip(".") not in importer.FORMATS:
+            self.close_connection = True  # the body was not read
+            error = "That file is too big." if too_big else "PrintForge can bring in .3mf, .stl and .scad files."
+            return self._send_json(400, {"ok": False, "error": error})
+        with tempfile.TemporaryDirectory(prefix="printforge-") as tmp:
+            path = Path(tmp) / f"upload{Path(name).suffix.lower()}"
+            with path.open("wb") as handle:
+                while left > 0 and (chunk := self.rfile.read(min(left, 1 << 20))):
+                    handle.write(chunk)
+                    left -= len(chunk)
+            if left:
+                return self._send_json(400, {"ok": False, "error": "The file did not arrive in full. Try again."})
+            try:
+                with _build_lock:
+                    report, _ = importer.run(str(path), name=Path(name).stem, pictures=False)
+            except importer.ImportFileError as exc:
+                return self._send_json(422, {"ok": False, "error": str(exc)})
+            except openscad.OpenSCADNotFound as exc:
+                return self._send_json(500, {"ok": False, "error": str(exc)})
+        library.update_meta(report["library_name"], original_name=name)
+        try:
+            library.move(report["library_name"], (query.get("folder") or [""])[0])
+        except (library.FolderError, OSError):
+            pass  # it is imported all the same, just not in that folder
+        self._send_json(200, {"ok": True, "slug": report["library_name"]})
+
+    def _api_save_thumb(self, slug: str) -> None:
+        try:
+            version = json.loads(self.headers.get("X-PrintForge-Version") or "1")
+            png = self._read_body()
+        except ValueError:
+            return self._send_json(400, {"ok": False, "error": "Invalid picture."})
+        self._send_json(200, {"ok": library.save_thumb(slug, png, version)})
+
     def _api_render(self, slug: str, body: dict) -> None:
+        """The mesh in colormesh.pack() form. Colors are the file's own; the
+        page swaps in the ones the user picked."""
+        if not library.exists(slug):
+            return self._not_found(slug)
+        meta = workspace.load_meta(slug)
+        if meta.get("kind") == "imported":
+            return self._render_imported(slug, meta)
         source = workspace.load_source(slug)
         if source is None:
-            return self._send_json(404, {"ok": False, "error": f"No saved model named {slug!r}."})
+            return self._not_found(slug)
         values = body.get("values") or {}
         key = _cache_key(source, values)
         cached = _cache_get(key)
         if cached is not None:
-            return self._send_bytes(200, cached, "model/stl")
+            return self._send_bytes(200, cached, MESH_TYPE)
         try:
             with _build_lock:
                 cached = _cache_get(key)  # re-check: another thread may have built it while we waited
-                if cached is None:
-                    report = check_mod.check(source, values)
+                if cached is None and meta.get("space") and space.is_heavy(source):
+                    cached = colormesh.pack(space.mesh_parts(meta["space"]))
+                    _cache_put(key, cached)
+                elif cached is None:
+                    report = check_mod.check(source, values, review=False)
                     if not report.ok:
                         return self._send_json(422, {"ok": False, "problems": report.problems, "hints": report.hints})
-                    cached = report.stl
+                    cached = colormesh.pack(_report_parts(report))
                     _cache_put(key, cached)
+                    if not values or values == _defaults(source):
+                        library.update_meta(slug, size_mm=report.size_mm)
         except openscad.OpenSCADNotFound as exc:
             return self._send_json(500, {"ok": False, "error": str(exc)})
-        self._send_bytes(200, cached, "model/stl")
+        except space.SpaceError as exc:
+            return self._send_json(422, {"ok": False, "problems": [str(exc)]})
+        self._send_bytes(200, cached, MESH_TYPE)
 
-    def _api_download(self, slug: str, fmt: str, values_raw: str) -> None:
+    def _render_imported(self, slug: str, meta: dict) -> None:
+        from . import importer
+
+        key = _cache_key(f"imported:{slug}:{meta.get('version')}:{meta.get('updated')}", None)
+        cached = _cache_get(key)
+        if cached is None:
+            try:
+                cached = colormesh.pack(importer.load_parts(slug))
+            except Exception as exc:  # a damaged file must show a message, not a dead page
+                logger.debug("could not read imported model", exc_info=True)
+                return self._send_json(422, {"ok": False, "problems": [f"This file could not be shown: {exc}"]})
+            _cache_put(key, cached)
+        self._send_bytes(200, cached, MESH_TYPE)
+
+    def _api_save(self, slug: str, body: dict) -> None:
+        """Keep the slider values and colors the user picked, as a new version."""
+        if not library.exists(slug):
+            return self._not_found(slug)
+        meta = workspace.load_meta(slug)
+        colors = _clean_colors(body.get("colors"))
+        if meta.get("kind") == "imported":
+            library.update_meta(slug, colors=colors, thumb_version=None)
+            return self._send_json(200, {"ok": True, "version": meta.get("version")})
         source = workspace.load_source(slug)
         if source is None:
-            return self._send_json(404, {"ok": False, "error": f"No saved model named {slug!r}."})
+            return self._not_found(slug)
+        try:
+            final = params.apply_values(source, body.get("values") or {})
+        except params.ParamError as exc:
+            return self._send_json(422, {"ok": False, "problems": [str(exc)]})
+        if final != source:
+            try:
+                with _build_lock:
+                    report = check_mod.check(final, review=False)
+            except openscad.OpenSCADNotFound as exc:
+                return self._send_json(500, {"ok": False, "error": str(exc)})
+            if not report.ok:
+                return self._send_json(422, {"ok": False, "problems": report.problems})
+            workspace.save_model(meta.get("name", slug), final)
+        library.update_meta(slug, colors=colors, thumb_version=None)
+        try:
+            with _build_lock:
+                library.save_print_files(slug)
+        except (openscad.OpenSCADNotFound, openscad.BuildError, OSError) as exc:
+            return self._send_json(500, {"ok": False, "error": f"Saved, but the print files could not be written: {exc}"})
+        self._send_json(200, {"ok": True, "version": workspace.load_meta(slug).get("version")})
+
+    def _api_download(self, slug: str, fmt: str, values_raw: str, colors_raw: str = "{}", item: str = "") -> None:
+        if not library.exists(slug):
+            return self._not_found(slug)
+        meta = workspace.load_meta(slug)
+        name = meta.get("name", slug)
         try:
             values = json.loads(values_raw) if values_raw else {}
+            colors = _clean_colors(json.loads(colors_raw) if colors_raw else {})
         except json.JSONDecodeError:
-            return self._send_json(400, {"ok": False, "error": "values must be JSON."})
+            return self._send_json(400, {"ok": False, "error": "values and colors must be JSON."})
+        if fmt == "original" and meta.get("kind") == "imported":
+            path = workspace.model_dir(slug) / Path(meta.get("file") or "").name
+            if not path.is_file():
+                return self._send_json(404, {"ok": False, "error": "The original file is missing."})
+            return self._send_file(path.read_bytes(), "application/octet-stream", path.name)
+        if fmt not in ("scad", "stl", "3mf"):
+            return self._send_json(400, {"ok": False, "error": "format must be scad, stl or 3mf."})
+        if meta.get("kind") == "imported":
+            return self._download_imported(slug, name, fmt, colors, item)
+        source = workspace.load_source(slug)
+        if source is None:
+            return self._not_found(slug)
         try:
             final_source = params.apply_values(source, values)
         except params.ParamError as exc:
             return self._send_json(422, {"ok": False, "problems": [str(exc)]})
 
-        if fmt not in ("scad", "stl", "3mf"):
-            return self._send_json(400, {"ok": False, "error": "format must be scad, stl or 3mf."})
+        if fmt == "scad":
+            return self._send_file(final_source.encode("utf8"), "text/plain; charset=utf-8", f"{slug}.scad")
+        try:
+            with _build_lock:
+                if fmt == "3mf":
+                    data = colormesh.print_3mf(final_source, name, colors)
+                else:
+                    data = openscad.build(final_source, "stl").data
+        except openscad.OpenSCADNotFound as exc:
+            return self._send_json(500, {"ok": False, "error": str(exc)})
+        except openscad.BuildError as exc:
+            return self._send_json(422, {"ok": False, "problems": [str(exc)]})
+        self._send_file(data, f"model/{fmt}", f"{slug}.{fmt}")
+
+    def _download_imported(self, slug: str, name: str, fmt: str, colors: dict, item: str) -> None:
+        from . import importer
 
         if fmt == "scad":
-            data = final_source.encode("utf8")
-            content_type = "text/plain; charset=utf-8"
-        else:
-            try:
-                with _build_lock:
-                    result = openscad.build(final_source, fmt)
-            except openscad.OpenSCADNotFound as exc:
-                return self._send_json(500, {"ok": False, "error": str(exc)})
-            except openscad.BuildError as exc:
-                return self._send_json(422, {"ok": False, "problems": [str(exc)]})
-            data = result.data
-            content_type = "model/stl" if fmt == "stl" else "model/3mf"
+            return self._send_json(400, {"ok": False, "error": "This file was brought in, so it has no .scad code to save."})
+        try:
+            parts = [p for p in importer.load_parts(slug) if not item or p.item == item]
+        except Exception as exc:
+            logger.debug("could not read imported model", exc_info=True)
+            return self._send_json(422, {"ok": False, "problems": [f"This file could not be read: {exc}"]})
+        if not parts:
+            return self._send_json(404, {"ok": False, "error": f"There is no object named {item!r} in this file."})
+        if item:
+            name = f"{name} {item}"
+            slug = workspace.slugify(f"{slug}-{item}")
+        data = colormesh.write(colormesh.recolor(parts, colors), name) if fmt == "3mf" else colormesh.to_stl(parts)
+        self._send_file(data, f"model/{fmt}", f"{slug}.{fmt}")
 
-        self._send_bytes(200, data, content_type, headers={
-            "Content-Disposition": f'attachment; filename="{slug}.{fmt}"',
-        })
+    def _send_file(self, data: bytes, content_type: str, filename: str) -> None:
+        safe = "".join(c if c.isascii() and (c.isalnum() or c in " ._-()") else "_" for c in filename)
+        self._send_bytes(200, data, content_type, headers={"Content-Disposition": f'attachment; filename="{safe}"'})
+
+
+MESH_TYPE = "application/x-printforge-mesh"
+
+
+def _defaults(source: str) -> dict:
+    return {p.name: p.value for p in params.parse(source) if not p.hidden}
+
+
+def _clean_colors(colors) -> dict[str, str]:
+    """{"#8E1B22": "#0044CC"}, keeping only real colors ("" = uncolored faces)."""
+    if not isinstance(colors, dict):
+        return {}
+    out = {}
+    for old, new in colors.items():
+        old_hex, new_hex = colormesh.normal_hex(str(old)), colormesh.normal_hex(str(new))
+        if new_hex and (old == "" or old_hex) and old_hex != new_hex:
+            out[old_hex or ""] = new_hex
+    return out
+
+
+def _report_parts(report) -> list:
+    if report.mesh_3mf:
+        try:
+            if parts := colormesh.read(report.mesh_3mf):
+                return parts
+        except Exception:  # an odd 3MF only costs the colors
+            logger.debug("could not read colors", exc_info=True)
+    return [colormesh.Part("Model", None, list(stl._triangles(report.stl or b"")))]
 
 
 def _pick_port() -> int:
@@ -318,7 +581,7 @@ def ensure_running() -> str:
             port = _server.server_address[1]
             return f"http://127.0.0.1:{port}"
         _token = secrets.token_urlsafe(24)
-        server = ThreadingHTTPServer(("127.0.0.1", _pick_port()), Handler)
+        server = _Server(("127.0.0.1", _pick_port()), Handler)
         thread = threading.Thread(target=server.serve_forever, name="printforge-viewer", daemon=True)
         thread.start()
         _server = server
@@ -326,6 +589,17 @@ def ensure_running() -> str:
         port = server.server_address[1]
         logger.info("PrintForge viewer listening on 127.0.0.1:%s", port)
         return f"http://127.0.0.1:{port}"
+
+
+def open_library(open_browser: bool = True) -> str:
+    """Like open_model, for the page that lists every saved print."""
+    url = f"{ensure_running()}/?t={_token}"
+    if open_browser and not os.environ.get("PRINTFORGE_NO_BROWSER"):
+        try:
+            webbrowser.open(url)
+        except Exception:
+            logger.debug("webbrowser.open failed", exc_info=True)
+    return url
 
 
 def open_model(slug: str, open_browser: bool = True) -> str:
@@ -339,6 +613,12 @@ def open_model(slug: str, open_browser: bool = True) -> str:
         except Exception:
             logger.debug("webbrowser.open failed", exc_info=True)
     return url
+
+
+def wait() -> None:
+    """Block while the server runs (the `printforge library` command)."""
+    while (thread := _thread) is not None and thread.is_alive():
+        thread.join(1)
 
 
 def stop() -> None:

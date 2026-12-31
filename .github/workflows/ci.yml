@@ -6,8 +6,8 @@ on:
 
 jobs:
   vendored-files:
-    # The viewer's three.js and Geist files are committed; make sure they are
-    # exactly the pinned npm packages (see scripts/vendor_web.py).
+    # The viewer's fonts and its built page are committed. Make sure the fonts are
+    # exactly the pinned npm package, and the page is what ui/ builds.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,6 +16,18 @@ jobs:
           python-version: "3.13"
       - name: Check vendored web files
         run: python scripts/vendor_web.py --check
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check the built page
+        working-directory: ui
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm build
+          git diff --exit-code ../src/printforge/web/app
 
   test:
     strategy:
