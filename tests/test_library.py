@@ -69,7 +69,6 @@ def test_library_page_and_list(site):
     base, token = site
     workspace.save_model("Hook", "cube(1);")
     page = _get(f"{base}/")[1].decode()
-    assert _get(f"{base}/space")[0] == 200
     for file in re.findall(r'(?:src|href)="(/static/[^"]+)"', page):
         assert _get(f"{base}{file}")[0] == 200, file
     assert json.loads(_get(f"{base}/api/library", token=token)[1])["items"][0]["name"] == "Hook"

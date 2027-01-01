@@ -21,6 +21,9 @@ export async function post(path, body) {
   throw error;
 }
 
+export const folderCall = async (action, body) => (await (await post(`/api/folders/${action}`, body)).json()).folder;
+export const spaceCall = async (action, body) => (await post(`/api/space/${action}`, body)).json();
+
 export async function importFile(file, folder = "") {
   const res = await api(`/api/import?name=${encodeURIComponent(file.name)}&folder=${encodeURIComponent(folder)}`, { method: "POST", body: file })
     .catch(() => { throw new Error(`${file.name}: PrintForge could not read it.`); });

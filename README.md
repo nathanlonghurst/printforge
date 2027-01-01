@@ -142,13 +142,16 @@ anything else, just ask in your chat. The AI starts from what you saved.
 any other. **Save** keeps your sliders and colors, and writes new print files. The
 3MF has one part per color.
 
-**Several prints in one space.** Drag prints from the left sidebar into the 3D view, or
-click **+**. Drop one onto another to stand it on top or inside. Drag to move, or use the
+**Several objects in one space.** Click **New space**, or **Add object** while looking at a
+print, then drag objects into the 3D view or click **+**. A space keeps its own copies, so
+changing them never changes the originals. Drop one onto another to stand it on top or inside. Drag to move, or use the
 arrows and the **Turn** tool. Each print keeps its own sliders and colors on the right.
-**Save space** keeps the arrangement in your library, and **Export** writes it all as one
+The eye hides an
+object while you work, the trash can takes it out of the space, and Cmd+C / Cmd+V (Ctrl on
+Windows) copies it. **Save** keeps the arrangement, and **Export** writes it all as one
 `.scad`, `.stl` or `.3mf`, put together by OpenSCAD.
 
-**Your library.** Every print is on the page behind the PrintForge logo, with search.
+**Your library.** The home page shows your spaces and objects, with search and sorting.
 Drop a 3MF, STL or SCAD file on it to view it in color. Make folders and drag prints
 into them: they are real folders in `~/PrintForge`, so you can also sort them in Finder
 or File Explorer. Removed prints go to `~/PrintForge/.trash`. To open the library without an AI app:

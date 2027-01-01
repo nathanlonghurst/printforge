@@ -94,7 +94,7 @@ def test_an_imported_mesh_joins_in_openscad(two, tmp_path, monkeypatch):
 def test_save_open_again_and_guard_names(two):
     objects = space.clean([at(two[0]), at(two[1], z=1)])
     slug = space.save("Desk set", objects)
-    assert workspace.load_meta(slug)["space"] == objects
+    assert workspace.load_meta(slug)["space"] == [{**o, "slug": f"desk-set.{o['slug']}"} for o in objects]
     assert len(library.entries()[0]["files"]) == 3
     assert space.save("Desk set", objects, replacing=slug) == slug
     for name, replacing in (("Desk set", ""), ("Tray", ""), ("Tray", "tray")):
@@ -127,3 +127,57 @@ def test_the_page_saves_and_exports_a_space(two):
     assert _post(f"{base}/api/space/export", {**body, "format": "exe"}, token=token)[0] == 404
     assert _post(f"{base}/api/space/export", {"objects": [], "format": "stl"}, token=token)[0] == 422
     assert _post(f"{base}/api/space/save", body, token="wrong")[0] == 403
+
+
+def _code(slug):
+    return workspace.load_source(slug)
+
+
+@needs_openscad
+async def test_a_space_has_its_own_copies(two):
+    slug = space.save("Desk set", space.clean([at(two[0]), at(two[1], x=60)]))
+    peg, copy = two[1], f"desk-set.{two[1]}"
+    before = _code(peg)
+    workspace.save_model(workspace.load_meta(peg)["name"], "cube(3);")
+    assert _code(copy) == before, "changing the original leaves the space alone"
+    original = _code(peg)
+    data = json.loads((await server.check_model(copy, "cube([7, 7, 7]);"))[0])
+    assert data["ok"], data
+    assert "7, 7" in _code(copy) and _code(peg) == original, "and the other way round"
+    assert "7, 7" in _code(slug), "the space's own file follows"
+    assert {i["slug"] for i in library.entries()} == {*two, slug}, "copies are not listed as prints"
+
+    assert space.add_copy(slug, copy) == copy
+    fresh = space.add_copy(slug, peg)  # adding the original again brings in the original
+    assert fresh == f"{copy}-2" and _code(fresh) == original and space.add_copy(slug, peg) == fresh
+    assert library.trash(copy) is None and library.exists(copy)
+    library.trash(peg)
+    assert check.check(_code(slug)).ok and _code(copy), "the space works without the original"
+
+
+@needs_openscad
+def test_spaces_from_before_get_copies_when_opened(two):
+    workspace.save_model("Old", "cube(1);", space=space.clean([at(two[0])]))
+    base, token = viewer.ensure_running(), viewer._token
+    got = json.loads(_get(f"{base}/api/m/old", token=token)[1])
+    assert got["space"][0]["slug"] == f"old.{two[0]}" and library.exists(f"old.{two[0]}")
+
+
+@needs_openscad
+def test_new_spaces_are_real_and_can_be_renamed(two):
+    base, token = viewer.ensure_running(), viewer._token
+    call = lambda action, **body: json.loads(_post(f"{base}/api/space/{action}", body, token=token)[1])  # noqa: E731
+    library.create_folder("Gifts")
+    first, second = call("new", name="Space", folder="Gifts"), call("new", name="Space")
+    assert (first["name"], second["name"], first["objects"]) == ("Space", "Space 2", [])
+    assert {(i["slug"], i["kind"], i["folder"]) for i in library.entries()} >= {("space", "space", "Gifts"), ("space-2", "space", "")}
+    copy = call("add", space="space", slug=two[0])["slug"]
+    assert call("save", name="Space", replacing="space", objects=[at(copy)])["objects"][0]["slug"] == copy
+    new = call("rename", space="space", name="Desk: set")
+    assert new["slug"] == "desk-set" and new["objects"][0]["slug"] == f"desk-set.{two[0]}"
+    assert workspace.load_meta(new["objects"][0]["slug"])["slug"] == new["objects"][0]["slug"]
+    assert sorted(p.name for p in (workspace.locate("desk-set") / "exports").iterdir()) == ["desk-set.3mf", "desk-set.scad", "desk-set.stl"]
+    assert library.folder_of(workspace.locate("desk-set")) == "Gifts" and not library.exists("space")
+    assert "already" in call("rename", space="desk-set", name="Space 2")["error"]
+    assert not call("rename", space=two[0], name="Nope")["ok"] and not call("add", space=two[0], slug=two[1])["ok"]
+    assert call("save", name="Desk: set", replacing="desk-set", objects=[])["objects"] == [], "emptied again"

@@ -122,7 +122,8 @@ def main() -> None:
         # The library: pictures, search, import, trash and undo.
         workspace.save_model("Coat hook", "// tags: hallway\ncube([10, 20, 30]);")
         cards = "document.querySelectorAll('.print').length"
-        pw("click", "#home-link")
+        assert not js("!!document.querySelector('.position, .hide-btn')"), "an object by itself has nowhere to move"
+        pw("click", "#back")
         wait_for("document.querySelectorAll('.print img').length === 2", "a picture of both prints")
         pw("fill", "#search", "hallway")
         wait_for(f"{cards} === 1", "the search to filter")
@@ -135,6 +136,7 @@ def main() -> None:
         print("library: pictures, search, trash and undo work")
 
         # Folders are real folders: make one, drag a print in, open, rename, remove.
+        assert not js("!!document.getElementById('back')"), "home has nothing to go back to"
         pw("click", "#new-folder")
         pw("fill", "#dialog-name", "Hallway")
         pw("click", "#dialog-ok")
@@ -148,19 +150,40 @@ def main() -> None:
         pw("fill", "#search", "")
         pw("click", "[data-folder=Hallway]")
         wait_for(f"{cards} === 1 && !!document.querySelector('[data-slug=coat-hook]')", "the folder to open")
-        pw("click", "#rename-folder")
+        pw("click", "#folder-bar .folder-menu")
+        pw("click", "[data-do=rename]")
         pw("fill", "#dialog-name", "Front door")
         pw("click", "#dialog-ok")
-        wait_for("document.querySelector('.crumb[aria-current]').textContent === 'Front door'", "the new name")
+        wait_for("document.querySelector('#folder-bar p')?.textContent.endsWith('/Front door')", "the new name")
         assert (workspace.home() / "Front door" / "coat-hook").is_dir()
         pw("click", "[data-slug=coat-hook] .move-btn")
-        pw.choose("#dialog-folder", "Your prints")
+        pw.choose("#dialog-folder", "All prints")
         pw("click", "#dialog-ok")
         wait_for(f"{cards} === 0", "the Move menu to move it out")
-        pw("click", "#remove-folder")
+        pw("click", "#folder-bar .folder-menu")
+        pw("click", "[data-do=remove]")
         wait_for(f"{cards} === 2", "the top level with both prints")
         assert not (workspace.home() / "Front door").exists() and library.exists("coat-hook")
         print("folders: create, drag, search, rename, move out and remove work")
+
+        # Sorting: by name, by recent, and back to the default by unchecking.
+        workspace.save_model("Coat hook", "// tags: hallway\ncube([10, 20, 31]);")
+        names = "[...document.querySelectorAll('.print h3')].map((n) => n.textContent)"
+        pw("click", ".filter-btn")
+        pw("click", "[data-order=recent]")
+        wait_for(f"{names}[0] === 'Coat hook' && document.querySelector('[data-order=recent]').ariaChecked === 'true'", "newest first")
+        workspace.save_model("Demo box", source)
+        wait_for(f"{names}[0] === 'Demo box'", "the other one to be newest")
+        pw("click", "[data-order=name]")
+        wait_for(f"{names}[0] === 'Coat hook' && document.querySelector('[data-order=recent]').ariaChecked === 'false'", "one filter at a time")
+        pw("click", "[data-order=name]")
+        assert js("[...document.querySelectorAll('[data-order]')].every((o) => o.ariaChecked === 'false')")
+        pw("press", "Escape")
+        pw("click", "[data-view-link=spaces]")
+        wait_for(f"{cards} === 0 && !!document.getElementById('back')", "the Spaces page")
+        pw("click", "#back")
+        wait_for(f"{cards} === 2", "home again")
+        print("sorting, Spaces and the back arrow work")
 
         two = [colormesh.Part("Lid", "#8E1B22", _block(0)), colormesh.Part("Base", "#F2B822", _block(40))]
         upload = tmp / "Two blocks.3mf"

@@ -12,6 +12,8 @@ import time
 from pathlib import Path
 
 MAX_DEPTH = 5  # folders inside folders
+OBJECTS = "objects"  # in a space's folder: its own copies of the prints in it
+COPY_RE = re.compile(r"([a-z0-9-]+)\.([a-z0-9-]+)")  # "desk-set.cup": the copy of cup in the space desk-set
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 BUILT_MESH = "built.mesh"  # 3MF or STL, whichever OpenSCAD could write
 
@@ -23,6 +25,8 @@ def home() -> Path:
 
 
 def slugify(name: str) -> str:
+    if (copy := COPY_RE.fullmatch(name or "")) and is_print(locate(copy[1]) / OBJECTS / copy[2]):
+        return name
     slug = SLUG_RE.sub("-", (name or "").strip().lower()).strip("-")[:60].strip("-")
     return slug or "model"
 
@@ -57,6 +61,9 @@ def walk() -> tuple[list[Path], list[Path]]:
 def locate(slug: str) -> Path:
     """Where a print is, or where a new one would go. Creates nothing."""
     slug = slugify(slug)
+    if "." in slug:
+        space, copy = slug.split(".")
+        return locate(space) / OBJECTS / copy
     top = home() / slug
     if is_print(top):
         return top
@@ -78,11 +85,12 @@ def _write_json(path: Path, data: dict) -> None:
     tmp.replace(path)
 
 
-def save_model(name: str, source: str, space: list | None = None) -> str:
+def save_model(name: str, source: str, space: list | None = None, slug: str = "") -> str:
     """Store the latest source (and keep every version). Returns the slug.
     space: the placed prints this source was made from (see space.py). New code
-    from anywhere else no longer matches them, so they are dropped."""
-    slug = slugify(name)
+    from anywhere else no longer matches them, so they are dropped.
+    slug: save here instead of under the name, for a space's own copy."""
+    slug = slug or slugify(name)
     if load_meta(slug).get("kind") == "imported":
         raise ValueError(f"{name!r} is a file the user imported. Save your model under another name.")
     folder = model_dir(slug)
@@ -90,11 +98,11 @@ def save_model(name: str, source: str, space: list | None = None) -> str:
     versions.mkdir(exist_ok=True)
     count = len(list(versions.glob("*.scad"))) + 1
     (versions / f"{count:03d}.scad").write_text(source, encoding="utf8")
-    (folder / f"{slug}.scad").write_text(source, encoding="utf8")
+    (folder / f"{folder.name}.scad").write_text(source, encoding="utf8")
     meta = load_meta(slug)
     meta.update({"name": name, "slug": slug, "version": count, "updated": time.time()})
     meta.pop("space", None)
-    if space:
+    if space is not None:
         meta["space"] = space
     _write_json(folder / "meta.json", meta)
     return slug
@@ -170,7 +178,8 @@ def load_meta(slug: str) -> dict:
 
 
 def load_source(slug: str) -> str | None:
-    path = locate(slug) / f"{slugify(slug)}.scad"
+    folder = locate(slug)
+    path = folder / f"{folder.name}.scad"
     return path.read_text(encoding="utf8") if path.exists() else None
 
 

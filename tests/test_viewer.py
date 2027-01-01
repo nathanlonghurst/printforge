@@ -192,3 +192,28 @@ def test_save_keeps_values_and_colors_as_a_new_version():
     assert "width = 30;" in (exports / f"{slug}.scad").read_text()
     status, _, _ = _post(f"{base}/api/m/{slug}/save", {"values": {"width": 9999}}, token=token)
     assert status == 422 and workspace.load_meta(slug)["version"] == 2
+
+
+def test_an_unread_body_does_not_break_the_next_request():
+    """The page sends {} with every click. Left unread, it was taken for the start of the next request."""
+    import http.client
+
+    workspace.save_model("Test cube", MODEL_SOURCE)
+    port = viewer.ensure_running().rsplit(":", 1)[1]
+    conn = http.client.HTTPConnection("127.0.0.1", int(port))
+    headers = {"X-PrintForge-Token": viewer._token, "Content-Type": "application/json"}
+
+    def send(method, path, body=None, **extra):
+        conn.request(method, path, body, {**headers, **extra})
+        answer = conn.getresponse()
+        return answer.status, answer.read()
+
+    status, data = send("POST", "/api/m/test-cube/trash", "{}")
+    assert status == 200
+    assert send("POST", f"/api/trash/{json.loads(data)['trash_id']}/restore", "{}")[0] == 200
+    assert send("GET", "/api/library")[0] == 200
+    for path in ("/api/nothing", "/api/m/ghost/trash"):  # errors too
+        assert send("POST", path, "{}")[0] == 404 and send("GET", "/api/library")[0] == 200
+    assert send("POST", "/api/m/test-cube/trash", "{}", **{"X-PrintForge-Token": "wrong"})[0] == 403
+    assert send("GET", "/api/library")[0] == 200
+    conn.close()

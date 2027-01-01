@@ -155,6 +155,13 @@ async def check_model(
     views = _views(views or ["iso"])
     if library.exists(name) and workspace.load_meta(name).get("kind") == "imported":
         raise ToolError(f"{name!r} is a file the user brought in. Give your model another name.")
+    slug = workspace.slugify(name)
+    if "." in slug:  # a space's own copy, named like "desk-set.cup"
+        name = workspace.load_meta(slug).get("name", name)
+    return await _check_and_save(slug, name, code, parameters, description, tags, values, views)
+
+
+async def _check_and_save(slug: str, name: str, code: str, parameters: str, description: str, tags: str, values: dict | None, views: list[str]) -> list:
     source, problems = sections.assemble(name, code, parameters, description, tags)
     if problems:
         return [json.dumps({"ok": False, "problems": problems}, indent=1)]
@@ -164,9 +171,15 @@ async def check_model(
     data = report.to_dict()
     if not report.ok or not report.stl:
         return [json.dumps(data, indent=1)]
-    slug = workspace.slugify(name)
     if not library.exists(slug) or workspace.load_source(slug) != source:
-        workspace.save_model(name, source)
+        workspace.save_model(name, source, slug=slug)
+        if "." in slug:
+            from . import space
+
+            try:
+                await asyncio.to_thread(space.refresh, slug)
+            except (space.SpaceError, openscad.BuildError) as exc:
+                data["hints"].append(f"The print is saved, but its space's files could not be written again: {exc}")
     if not values:
         library.update_meta(slug, size_mm=report.size_mm)
     data["saved_as"] = {"name": name, "version": workspace.load_meta(slug).get("version")}
@@ -200,8 +213,8 @@ async def edit_model(name: str, edits: list[Edit], views: list[str] | None = Non
     If an edit doesn't fit or the result doesn't build, nothing is saved. For big changes
     send the boxes to check_model instead. Returns the same as check_model."""
     slug, meta, source = _own_source(name)
-    if meta.get("space"):
-        raise ToolError(f"{name!r} is a space. Edit the prints in it, or move them with arrange_prints.")
+    if "space" in meta:
+        raise ToolError(f"{name!r} is a space. Edit one of its own copies by the slug find_prints(name={name!r}) lists, or move them with arrange_prints.")
     if not edits:
         raise ToolError("`edits` is empty.")
     boxes = sections.split(source)
@@ -213,8 +226,8 @@ async def edit_model(name: str, edits: list[Edit], views: list[str] | None = Non
             raise ToolError(f"Edit {number}: `old` {why}. Nothing was changed. find_prints(name={name!r}) shows the current text.")
         box = "parameters" if counts["parameters"] else "code"
         boxes[box] = boxes[box].replace(old, new)
-    return await check_model(
-        meta.get("name", name), boxes["code"], boxes["parameters"], boxes["description"], boxes["tags"], None, views
+    return await _check_and_save(
+        slug, meta.get("name", name), boxes["code"], boxes["parameters"], boxes["description"], boxes["tags"], None, _views(views or ["iso"])
     )
 
 
@@ -254,9 +267,14 @@ def find_prints(query: str = "", name: str = "") -> list:
         out |= {"kind": "imported", "file": str(workspace.import_file_path(meta)), "measurements": meta.get("measurements")}
         out["next"] = "Call import_file with this file's path to slice it or see one part."
     else:
-        if meta.get("space"):  # its code is all its prints in one file: far too long to be useful here
-            out |= {"kind": "space", "prints_in_it": meta["space"]}
-            out["next"] = "The user arranged these prints together in the viewer. Open or change one by its slug; the space picks up the new version."
+        if "space" in meta:  # its code is all its prints in one file: far too long to be useful here
+            from . import space
+
+            out |= {"kind": "space", "prints_in_it": space.own(slug)}
+            out["next"] = (
+                "These are the space's own copies. Read or change one with its slug, like \"desk-set.cup\"; the space picks up "
+                "the new version and the original in the library stays as it is. Change the original only if the user asks for that."
+            )
         else:
             out |= sections.split(workspace.load_source(slug) or "")
         out["files"] = sorted(str(p) for p in (workspace.model_dir(slug) / "exports").glob("*"))
@@ -319,7 +337,8 @@ async def arrange_prints(name: str, prints: list[Placed], views: list[str] | Non
 
     Args:
         name: the space's name, e.g. "Desk set". The same name again replaces that space, so
-            always list every print that should be in it.
+            always list every print that should be in it. The space keeps its own copies. To keep
+            a copy that was changed in the space, list it by its slug, like "desk-set.cup".
         prints: one entry per copy, in mm and degrees:
             {"print": "Pencil holder"}: no place given, so it stands on the bed beside the rest.
             {"print": "Peg", "at": [20, 0, 3]}: the middle of its footprint goes to x 20, y 0,
@@ -338,7 +357,7 @@ async def arrange_prints(name: str, prints: list[Placed], views: list[str] | Non
     views = _views(views or ["iso"])
     _require_openscad()
     slug = workspace.slugify(name)
-    replacing = slug if library.exists(slug) and workspace.load_meta(slug).get("space") else ""
+    replacing = slug if library.exists(slug) and "space" in workspace.load_meta(slug) else ""
     try:
         objects, boxes = await asyncio.to_thread(space.settle, prints)
         rows, note = await asyncio.to_thread(fit.in_space, objects, False)
@@ -403,7 +422,7 @@ async def check_fit(
     try:
         if space:
             slug, meta = _saved(space)
-            if not meta.get("space"):
+            if "space" not in meta:
                 raise ToolError(f"{space!r} is a single print. Give it as `first`, and the other one as `second`.")
             objects = spaces.clean(meta["space"])
         else:
@@ -499,7 +518,7 @@ async def open_viewer(name: str = "") -> dict:
     if not name:
         return {"url": await asyncio.to_thread(viewer.open_library), "prints": len(library.entries()),
                 "tell_the_user": "Your prints are open in your browser. You can search them, or drop in a 3MF, STL or SCAD file."}
-    slug, meta = _saved(name)
+    slug, meta = _saved(_saved(name)[0].split(".")[0])  # a space's own copy is shown in its space
     if meta.get("kind") != "imported":
         _require_openscad()
     out = {"url": await asyncio.to_thread(viewer.open_model, slug), "folder": str(workspace.model_dir(slug))}

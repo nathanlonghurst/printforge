@@ -27,7 +27,7 @@ BLOCK = "cube([20, 20, 8]);"
 def main() -> None:
     pw = Browser("pf-space")
     js, wait_for = pw.js, pw.wait_for
-    from printforge import check, colormesh, library, openscad, viewer, workspace
+    from printforge import check, colormesh, library, openscad, space, viewer, workspace
 
     for name, source in (("Cup", CUP), ("Peg", PEG), ("Block", BLOCK)):
         workspace.save_model(name, source)
@@ -47,7 +47,8 @@ def main() -> None:
     with pw:
         pw.open(viewer.open_library(open_browser=False))
         pw("click", "#new-space")
-        wait_for("document.querySelectorAll('.shelf-item').length === 3", "the prints on the left")
+        wait_for("document.querySelectorAll('.shelf-item').length === 3", "the objects on the left")
+        assert js("location.pathname") == "/m/space" and library.exists("space"), "a new space is real from the start"
 
         # Drag one in, then drop another inside it.
         pw("drag", "[data-shelf=cup]", "#viewer")
@@ -73,7 +74,7 @@ def main() -> None:
         pw("mouseup")
         moved = place("peg")
         assert moved != peg and moved[2:] == peg[2:], (peg, moved)
-        pw("click", "#model-name")
+        pw("click", ".mark")
         pw("press", "ControlOrMeta+z")
         assert place("peg") == peg, "undo"
         print("dragged it:", moved[:3], "and undid it")
@@ -90,9 +91,11 @@ def main() -> None:
         pw("click", "[data-shelf=block] button")
         wait_for(f"{cards}.length === 3 && {idle}", "the block")
         assert place("block")[0] > 30
-        pw("click", ".object[data-slug=block] [aria-label^='Duplicate']")
-        wait_for(f"{cards}.length === 4 && {idle}", "the copy")
-        pw("click", "#model-name")
+        pw("click", ".mark")
+        pw("press", "ControlOrMeta+c")
+        pw("press", "ControlOrMeta+v")
+        wait_for(f"{cards}.length === 4 && {idle}", "the pasted copy")
+        pw("click", ".mark")
         pw("press", "Delete")
         wait_for(f"{cards}.length === 3", "Delete to remove it")
         shown = js(SIZE)
@@ -112,13 +115,18 @@ def main() -> None:
         print("exported one file: OpenSCAD agrees on", numbers)
 
         # Save it, reload it, find it in the library.
+        pw("click", "[aria-label='Hide Cup']")
+        wait_for("!!document.querySelector(\"[aria-label='Show Cup']\")", "the cup to hide")
+        pw("click", "[aria-label='Show Cup']")
         pw("click", "#save-btn")
+        wait_for("!document.getElementById('save-btn')", "the save")
+        pw("click", "#rename")
         pw("fill", "#dialog-name", "cup")
         pw("click", "#dialog-ok")
         wait_for("document.getElementById('dialog-error')?.textContent.includes('already')", "the name clash")
         pw("fill", "#dialog-name", "Desk set")
         pw("click", "#dialog-ok")
-        wait_for("location.pathname === '/m/desk-set' && !document.getElementById('save-btn')", "the save")
+        wait_for("location.pathname === '/m/desk-set' && !document.getElementById('save-btn')", "the new name")
         assert len(workspace.load_meta("desk-set")["space"]) == 3
         assert {p.suffix for p in (workspace.model_dir("desk-set") / "exports").iterdir()} == {".scad", ".stl", ".3mf"}
         pw("reload")
@@ -126,8 +134,12 @@ def main() -> None:
         assert not js("!!document.getElementById('save-btn')"), "nothing changed, so nothing to save"
         print("saved and reopened")
 
-        # The AI makes the cup taller while the space is open.
-        workspace.save_model("Cup", CUP.replace("h = 40", "h = 55"))
+        # The space has its own cup: changing the original does nothing here, changing the copy does.
+        workspace.save_model("Cup", CUP.replace("h = 40", "h = 70"))
+        time.sleep(4)
+        assert js(SIZE) == shown, "the original must not reach into the space"
+        workspace.save_model("Cup", CUP.replace("h = 40", "h = 55"), slug="desk-set.cup")
+        space.refresh("desk-set.cup")
         wait_for(f"{SIZE}.endsWith('55 mm')", "the cup's new version")
 
         # A file from the computer, dropped straight in.
@@ -142,6 +154,22 @@ def main() -> None:
         time.sleep(0.5)
         assert js("document.querySelector('#viewer').clientWidth === innerWidth"), "both sidebars should close"
         pw("click", "#toggle-right")
+
+        # Adding to an object by itself makes a new space. The object stays as it was.
+        pw("click", "#toggle-left")
+        wait_for("!!document.getElementById('save-btn')", "the plate to count as a change")
+        pw("click", "#save-btn")
+        wait_for("!document.getElementById('save-btn')", "the save")
+        pw("click", "#back")
+        pw("click", "[data-slug=peg] .print-link")
+        wait_for(f"{cards}.length === 1 && {idle}", "the peg by itself")
+        assert js("document.querySelectorAll('.shelf-item').length") == 0
+        pw("click", "#add-object")
+        pw("click", "[data-shelf=block] button")
+        wait_for("location.pathname === '/m/peg-space' && document.title === 'Peg space – PrintForge'", "a new space")
+        assert [o["slug"] for o in workspace.load_meta("peg-space")["space"]] == ["peg-space.peg", "peg-space.block"]
+        assert "space" not in workspace.load_meta("peg") and library.trash("peg-space.peg") is None
+        print("adding to an object made a space of its own")
         pw.no_errors()
         assert library.entries()  # nothing was lost
     print("space OK")

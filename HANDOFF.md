@@ -57,8 +57,15 @@ other static rules still apply). A copy is kept, marked as imported.
 - `printforge library` opens the page with no AI app; setup adds the command.
 - **Real components:** the owner asked for Cloudflare or Vercel components. Vercel's Geist
   components aren't on npm, so the page uses Cloudflare's Kumo, with Geist fonts.
-- **Spaces:** several prints in one view, dragged in from the left sidebar, exported as one
-  file that OpenSCAD puts together.
+- **Spaces and objects** (the owner's words, 2027-01-01): an object is one print; a space is
+  several placed together, exported as one file that OpenSCAD puts together.
+  - A space is always real: saved and named from the start, never an unsaved placeholder.
+    Adding to an object by itself makes a new space.
+  - A space has its own copies. Editing them never changes the originals.
+  - Taking an object out of a space (trash can, Delete) deletes nothing from the library.
+    Copying is Cmd/Ctrl+C and Cmd/Ctrl+V, with no copy button. Each object has a hide button.
+  - There is a back arrow everywhere except home. The left sidebar shows only "Add object"
+    until it is clicked. Filters are Name and Recent; with neither, folder names in order.
 - **No "Ask for changes" box on the page** (removed 2026-12-31; replaces the "Copy for AI" part
   of decision 4). People type in their chat. The AI reads what they saved with `find_prints`.
 - **New or changed AI tools need the owner's OK first.**
@@ -86,7 +93,7 @@ src/printforge/
   library.py     list, search, pictures, print files, folders, trash and restore
   viewer.py      local HTTP viewer: library page, model pages, import, save, download
   space.py       several prints -> one .scad (each print a module, sliders at the top)
-  web/           index.html (one page for /, /m/<slug> and /space), app/ and vendor/.
+  web/           index.html (one page for / and /m/<slug>), app/ and vendor/.
                  app/ is built from ui/ and committed: never edit it by hand.
                  vendor/ (Geist fonts) comes from scripts/vendor_web.py. CI checks both.
   cli.py         `printforge` (stdio server), `--http [--tunnel]`, `setup`, `doctor`
@@ -94,7 +101,8 @@ src/printforge/
   guide.md       what the AI reads via read_guide
   templates/     parametric.scad and fixed.scad: blank layouts with {{slots}}
 ui/              the viewer's source: React + Cloudflare Kumo + three.js. `pnpm build` (never
-                 npm). Stage.js is the 3D view, Editor.jsx the space, Library.jsx the library.
+                 npm). Stage.js is the 3D view, Editor.jsx an object or space, AddPanel.jsx its
+                 left sidebar, Home.jsx the home page, prints.jsx what those two share.
 docs/            GitHub Pages site (printforge.nathan-longhurst.com/): index.html landing
                  page, install.sh (Mac/Linux), install.ps1 + Install-PrintForge.bat (Windows).
                  Tested on fresh runners by .github/workflows/installer.yml.
@@ -145,7 +153,8 @@ check_model path), `check_fit(first, second, at?, offset?, turn?, values?, space
   code is swapped by `meta["colors"]` ({old: new}), which only touches the 3MF and the page.
 - A space is a normal print with `meta["space"]`: a list of `{slug, values, colors, item, x, y,
   z, rx, ry, rz}`, placed as `translate([x,y,z]) rotate([rx,ry,rz])` around the print's own
-  origin. `POST /api/space/{save,export}`. `save_model` drops the list when the AI rewrites the
+  origin. `POST /api/space/{new,add,rename,save,export}`. Its copies are in
+  `<space folder>/objects/<copy>/` and are named `desk-set.cup` everywhere a slug is used. `save_model` drops the list when the AI rewrites the
   code. Imported meshes over 60,000 triangles are placed but not merged, and have no .scad.
 - `colormesh.CUT_FACE` is the green OpenSCAD gives uncolored cut faces. It is never a real color.
 

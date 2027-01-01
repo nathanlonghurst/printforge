@@ -93,7 +93,7 @@ def entries() -> list[dict]:
         out.append({
             "slug": slug,
             "name": meta.get("name", slug),
-            "kind": "imported" if imported else "space" if meta.get("space") else "model",
+            "kind": "imported" if imported else "space" if "space" in meta else "model",
             "description": meta.get("description") or about["description"],
             "tags": meta.get("tags") or about["tags"],
             "version": meta.get("version", 1),
@@ -149,7 +149,7 @@ def _trash() -> Path:
 def trash(slug: str) -> str | None:
     """Move a model to the trash. Returns the id restore() needs."""
     folder = _folder(slug)
-    if folder is None:
+    if folder is None or "." in slug:  # a space's own copy leaves with its space
         return None
     trash_id = f"{folder.name}.{int(time.time() * 1000)}"
     update_meta(slug, trashed_from=folder_of(folder))
@@ -280,7 +280,7 @@ def remove_folder(folder: str) -> str:
 
 def move(slug: str, folder: str) -> None:
     source = _folder(slug)
-    if source is None:
+    if source is None or "." in slug:  # a space's own copy stays in its space
         raise FolderError(f"There is no print named {slug!r}.")
     target = _existing(folder) / source.name
     if target == source:

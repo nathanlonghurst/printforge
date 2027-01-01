@@ -2,6 +2,10 @@
 import { useCallback, useRef, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
+import { Input } from "@cloudflare/kumo/components/input";
+import { useKumoToastManager } from "@cloudflare/kumo/components/toast";
+import { Tooltip } from "@cloudflare/kumo/components/tooltip";
+import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 
 export const Logo = () => (
   <svg className="mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -11,21 +15,25 @@ export const Logo = () => (
   </svg>
 );
 
+// A square icon button whose name shows when you point at it.
+export const IconButton = ({ label, tip = label, ...rest }) => (
+  <Tooltip content={tip} side="bottom" render={<Button size="sm" variant="ghost" shape="square" aria-label={label} {...rest} />} />
+);
+
+export const Back = (props) => <IconButton id="back" label="Back" icon={ArrowLeft} {...props} />;
+
+// One message at a time. toast("") takes it away.
 export function useToast() {
-  const [toast, setToast] = useState(null);
-  const timer = useRef(0);
-  const show = useCallback((text, { undo, stay } = {}) => {
-    clearTimeout(timer.current);
-    setToast(text ? { text, undo } : null);
-    if (!stay) timer.current = setTimeout(() => setToast(null), undo ? 10000 : 6000);
-  }, []);
-  const node = toast && (
-    <div id="toast" className="toast" role="status">
-      <span>{toast.text}</span>
-      {toast.undo && <Button id="undo" size="sm" variant="ghost" onClick={toast.undo}>Undo</Button>}
-    </div>
-  );
-  return [show, node];
+  const { add, close } = useKumoToastManager();
+  const shown = useRef(null);
+  return useCallback((text, { undo, stay } = {}) => {
+    if (shown.current) close(shown.current);
+    shown.current = text ? add({
+      description: text,
+      timeout: stay ? 0 : undo ? 10000 : 6000,
+      ...(undo ? { actions: [{ id: "undo", size: "sm", children: "Undo", onClick: undo }] } : {}),
+    }) : null;
+  }, [add, close]);
 }
 
 // A dialog with one small form. submit() may throw; its message is shown inside.
@@ -58,5 +66,14 @@ export function FormDialog({ title, ok, onClose, submit, children }) {
         </form>
       </Dialog>
     </Dialog.Root>
+  );
+}
+
+export function NameDialog({ title, ok, start = "", placeholder = "Name", onClose, submit }) {
+  const [name, setName] = useState(start);
+  return (
+    <FormDialog title={title} ok={ok} onClose={onClose} submit={() => submit(name)}>
+      <Input id="dialog-name" aria-label="Name" placeholder={placeholder} maxLength={60} autoFocus autoComplete="off" value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+    </FormDialog>
   );
 }

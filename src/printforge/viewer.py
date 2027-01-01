@@ -161,11 +161,16 @@ class Handler(BaseHTTPRequestHandler):
         return body
 
     def _read_body(self) -> bytes:
+        """do_POST calls this before anything else. What is left unread would be taken
+        for the start of the next request on the same connection, and break that one."""
+        if self._body is not None:
+            return self._body
         length = int(self.headers.get("Content-Length") or 0)
         if length > MAX_BODY:
             self.close_connection = True
             raise ValueError("request is too large")
-        return self.rfile.read(length) if length > 0 else b""
+        self._body = self.rfile.read(length) if length > 0 else b""
+        return self._body
 
     # ---- routing -------------------------------------------------------
     def do_GET(self):  # noqa: N802
@@ -177,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/":
             return self._serve_page("index.html")
-        if path.startswith("/m/") or path == "/space":
+        if path.startswith("/m/"):
             return self._serve_page("index.html")
         if path.startswith("/static/"):
             return self._serve_static(path[len("/static/"):])
@@ -188,15 +193,28 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(404)
         self.end_headers()
 
+    def end_headers(self):
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        super().end_headers()
+
     def do_POST(self):  # noqa: N802
+        self._body = None
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/import":  # large: read to a file once it is allowed
+            self.close_connection = True
+        else:
+            try:
+                self._read_body()
+            except ValueError:
+                return self._send_json(413, {"ok": False, "error": "That is too much at once."})
         if not self._host_ok():
             return self._forbidden("Unexpected Host header.")
         if not self._origin_ok():
             return self._forbidden("Unexpected Origin header.")
         if not self._token_ok():
             return self._forbidden("Missing or invalid token.")
-        parsed = urllib.parse.urlsplit(self.path)
-        return self._api_post(parsed.path)
+        return self._api_post(path)
 
     # ---- page / static ---------------------------------------------------
     def _serve_page(self, page: str) -> None:
@@ -277,14 +295,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(400, {"ok": False, "error": "Invalid JSON body."})
         name = " ".join(str(body.get("name") or "").split())[:60] or "Space"
         fmt = body.get("format")
+        if action in ("new", "add", "rename"):
+            return self._change_space(action, name, body)
         if action not in ("export", "save") or (action == "export" and fmt not in ("scad", "stl", "3mf")):
             return self._send_json(404, {"ok": False, "error": "Unknown endpoint."})
         try:
             with _build_lock:
-                objects = space.clean(body.get("objects"))
+                objects = space.clean(body.get("objects"), empty=action == "save")
                 if action == "save":
                     slug = space.save(name, objects, workspace.slugify(body["replacing"]) if body.get("replacing") else "")
-                    return self._send_json(200, {"ok": True, "slug": slug, "version": workspace.load_meta(slug).get("version")})
+                    return self._send_space(slug)
                 data, note = space.export(name, objects, fmt)
         except (space.SpaceError, openscad.BuildError) as exc:
             return self._send_json(422, {"ok": False, "error": str(exc)})
@@ -293,6 +313,34 @@ class Handler(BaseHTTPRequestHandler):
         except OSError as exc:
             return self._send_json(500, {"ok": False, "error": f"The computer refused: {exc.strerror or exc}"})
         self._send_bytes(200, data, "application/octet-stream", {"X-PrintForge-Note": note} if note else None)
+
+    def _send_space(self, slug: str) -> None:
+        meta = workspace.load_meta(slug)
+        self._send_json(200, {"ok": True, "slug": slug, "name": meta["name"], "version": meta.get("version"), "objects": meta["space"],
+                              "versions": [workspace.load_meta(o["slug"]).get("version") for o in meta["space"]]})
+
+    def _change_space(self, action: str, name: str, body: dict) -> None:
+        slug = str(body.get("space") or "")
+        if action != "new" and "space" not in (workspace.load_meta(slug) if library.exists(slug) else {}):
+            return self._not_found(slug)
+        try:
+            with _build_lock:
+                if action == "new":
+                    slug = space.save(space.free_name(name), space.clean(body.get("objects") or [], empty=True))
+                    if body.get("folder"):
+                        library.move(slug, str(body["folder"]))
+                elif action == "rename":
+                    slug = space.rename(slug, name)
+                else:
+                    which = str(body.get("slug") or "")
+                    if not library.exists(which):
+                        return self._not_found(which)
+                    return self._send_json(200, {"ok": True, "slug": space.add_copy(slug, which)})
+            self._send_space(slug)
+        except (space.SpaceError, library.FolderError) as exc:
+            self._send_json(422, {"ok": False, "error": str(exc)})
+        except OSError as exc:
+            self._send_json(500, {"ok": False, "error": f"The computer refused: {exc.strerror or exc}"})
 
     def _api_folders(self, action: str) -> None:
         try:
@@ -340,7 +388,8 @@ class Handler(BaseHTTPRequestHandler):
             "parameters": [p.to_dict() for p in visible],
             "values": {p.name: p.value for p in visible},
             "colors": meta.get("colors") or {},
-            "space": meta.get("space"),
+            "space": space.own(slug) if "space" in meta else None,
+            "folder": library.folder_of(workspace.locate(slug)),
         })
 
     def _api_get_version(self, slug: str) -> None:
@@ -356,7 +405,6 @@ class Handler(BaseHTTPRequestHandler):
         left = int(self.headers.get("Content-Length") or 0)
         too_big = left > importer.MAX_FILE_BYTES
         if too_big or Path(name).suffix.lower().lstrip(".") not in importer.FORMATS:
-            self.close_connection = True  # the body was not read
             error = "That file is too big." if too_big else "PrintForge can bring in .3mf, .stl and .scad files."
             return self._send_json(400, {"ok": False, "error": error})
         with tempfile.TemporaryDirectory(prefix="printforge-") as tmp:
@@ -463,7 +511,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(500, {"ok": False, "error": str(exc)})
             if not report.ok:
                 return self._send_json(422, {"ok": False, "problems": report.problems})
-            workspace.save_model(meta.get("name", slug), final)
+            workspace.save_model(meta.get("name", slug), final, slug=slug)
         library.update_meta(slug, colors=colors, thumb_version=None)
         try:
             with _build_lock:

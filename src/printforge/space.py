@@ -15,8 +15,13 @@ origin, so the page and the file always agree."""
 
 from __future__ import annotations
 
+import itertools
+import json
 import math
 import re
+import shutil
+import threading
+import time
 
 from . import check as check_mod
 from . import colormesh, importer, library, openscad, params, rules, workspace
@@ -32,8 +37,10 @@ class SpaceError(ValueError):
     """The message is for the user."""
 
 
-def clean(objects) -> list[dict]:
+def clean(objects, empty: bool = False) -> list[dict]:
     """Check what the page sent, and keep only what a space stores."""
+    if objects == [] and empty:
+        return []
     if not isinstance(objects, list) or not objects:
         raise SpaceError("Add at least one print first.")
     if len(objects) > MAX_OBJECTS:
@@ -136,7 +143,7 @@ def compose(name: str, objects: list[dict]) -> str:
         slug, title = one["slug"], _title(one["slug"])
         key = repr((slug, sorted(one["values"].items(), key=str), sorted(one["colors"].items()), one.get("item")))
         if key not in modules_by_key:  # the same print twice shares its sliders
-            base = re.sub(r"\W", "_", slug)
+            base = re.sub(r"\W", "_", slug.split(".")[-1])
             base = base if base[0].isalpha() else f"n{base}"
             prefix, n = f"{base}_", 1
             while any(p.startswith(prefix) or prefix.startswith(p) for p in used):
@@ -223,7 +230,7 @@ def settle(entries: list[dict]) -> tuple[list[dict], list[dict]]:
         slug = workspace.slugify(str(entry.get("print") or "")) if isinstance(entry, dict) else ""
         if not slug or not library.exists(slug):
             raise SpaceError(f"There is no saved print named {str(entry.get('print') if isinstance(entry, dict) else entry)!r}. find_prints lists them.")
-        if workspace.load_meta(slug).get("space"):
+        if "space" in workspace.load_meta(slug):
             raise SpaceError(f"{_title(slug)} is a space itself. List the prints that are in it instead.")
         ways = [k for k in ("at", "offset", "on") if entry.get(k) is not None]
         if len(ways) > 1:
@@ -277,29 +284,135 @@ def export(name: str, objects: list[dict], fmt: str) -> tuple[bytes, str]:
 
 
 def save(name: str, objects: list[dict], replacing: str = "") -> str:
-    """Store a space in the library, where it can be opened and changed again."""
+    """Store a space in the library, where it can be opened and changed again. It
+    keeps its own copy of every print in it, so changing one never touches the other."""
     slug = workspace.slugify(name)
     if slug != replacing and library.exists(slug):
         raise SpaceError(f"You already have a print named “{name}”. Pick another name.")
-    if replacing and slug == replacing and not workspace.load_meta(slug).get("space"):
+    if replacing and slug == replacing and "space" not in workspace.load_meta(slug):
         raise SpaceError(f"“{name}” is a single print. Pick another name for the space.")
     if any(o["slug"] == slug for o in objects):
         raise SpaceError("A space can't contain itself. Pick another name.")
     try:
-        source = compose(name, objects)
+        source = compose(name, objects) if objects else f"// title: {' '.join(name.split())}\n// description: An empty space\n"
     except SpaceError:
         mesh_parts(objects)  # a broken print stops the save; a heavy one only costs the .scad
         source = "// This space has a print that is too detailed for an OpenSCAD file.\n// Export it as STL or 3MF from the PrintForge page.\n"
     workspace.save_model(name, source, space=objects)
+    objects = own(slug)
     out = workspace.model_dir(slug) / "exports"
     out.mkdir(exist_ok=True)
     for fmt in ("scad", "stl", "3mf"):
         path = out / f"{slug}.{fmt}"
         try:
+            if not objects:
+                raise SpaceError("nothing to print yet")
             path.write_bytes(export(name, objects, fmt)[0])
         except SpaceError:
             path.unlink(missing_ok=True)
     return slug
+
+
+# ---- a space's own copies ------------------------------------------------
+
+
+def _shape(slug: str) -> tuple:
+    """What makes two copies of a print the same: its file and its colors."""
+    meta, folder = workspace.load_meta(slug), workspace.locate(slug)
+    file = folder / (meta["file"] if meta.get("kind") == "imported" else f"{folder.name}.scad")
+    return file.suffix, file.read_bytes() if file.is_file() else b"", meta.get("colors") or {}
+
+
+_copying = threading.Lock()
+
+
+def add_copy(space: str, slug: str) -> str:
+    """Copy a print into a space, and return the copy's name, like "desk-set.cup".
+    An untouched copy that is already there is used again."""
+    if slug.startswith(f"{space}."):
+        return slug
+    with _copying:
+        return _copy(space, slug)
+
+
+def _copy(space: str, slug: str) -> str:
+    base = slug.split(".")[-1]
+    for n in itertools.count(1):
+        name = base if n == 1 else f"{base}-{n}"
+        copy, target = f"{space}.{name}", workspace.locate(space) / workspace.OBJECTS / name
+        if workspace.is_print(target):
+            if _shape(slug) == _shape(copy):
+                return copy
+        elif not target.exists():
+            break
+    folder, meta = workspace.locate(slug), dict(workspace.load_meta(slug))
+    for key in ("space", "thumb_version", "trashed_from"):
+        meta.pop(key, None)
+    target.mkdir(parents=True)
+    for file in folder.iterdir():
+        if file.is_file() and file.name not in ("meta.json", library.THUMB):
+            shutil.copyfile(file, target / (f"{name}.scad" if file.name == f"{folder.name}.scad" else file.name))
+    if (source := target / f"{name}.scad").is_file() and meta.get("kind") != "imported":
+        (target / "versions").mkdir()
+        shutil.copyfile(source, target / "versions" / "001.scad")
+        meta["version"] = 1
+    workspace._write_json(target / "meta.json", {**meta, "slug": copy, "copied_from": slug})  # last: now it counts as a print
+    return copy
+
+
+def own(slug: str) -> list[dict]:
+    """A space's objects, each with a copy of its own. Spaces from before 0.4 get theirs here."""
+    objects = workspace.load_meta(slug).get("space") or []
+    owned = [{**o, "slug": add_copy(slug, o["slug"])} if library.exists(o["slug"]) else o for o in objects]
+    if owned != objects:
+        library.update_meta(slug, space=owned)
+    return owned
+
+
+def refresh(copy: str) -> None:
+    """One of a space's copies has new code: write the space's own files again."""
+    slug = copy.split(".")[0]
+    objects = own(slug)
+    for one in objects:
+        known = {p.name for p in params.parse(workspace.load_source(one["slug"]) or "")}
+        one["values"] = {k: v for k, v in one["values"].items() if k in known}
+    save(workspace.load_meta(slug).get("name", slug), objects, slug)
+
+
+def free_name(name: str) -> str:
+    """The name, or "name 2" and so on if it is taken."""
+    name = " ".join(name.split())[:50] or "Space"
+    return next(n for i in itertools.count(1) if not workspace.locate(n := name if i == 1 else f"{name} {i}").exists())
+
+
+def rename(slug: str, name: str) -> str:
+    """Give a space another name. Its folder and files follow."""
+    name = " ".join(str(name).split())[:60]
+    if not name:
+        raise SpaceError("Give it a name.")
+    meta = workspace.load_meta(slug) if library.exists(slug) else {}
+    if "space" not in meta:
+        raise SpaceError("Only spaces can be renamed here.")
+    new, folder = workspace.slugify(name), workspace.locate(slug)
+    if new != slug:
+        target = folder.with_name(new)
+        if library.exists(new) or target.exists():
+            raise SpaceError(f"You already have something named “{name}”. Pick another name.")
+        folder.rename(target)
+        folder = target
+        for file in [folder / f"{slug}.scad", *(folder / "exports").glob(f"{slug}.*")]:
+            if file.is_file():
+                file.rename(file.with_name(new + file.suffix))
+        for copy in (folder / workspace.OBJECTS).glob("*/meta.json"):
+            workspace._write_json(copy, {**json.loads(copy.read_text(encoding="utf8")), "slug": f"{new}.{copy.parent.name}"})
+        for one in meta["space"]:
+            if one["slug"].startswith(f"{slug}."):
+                one["slug"] = f"{new}.{one['slug'].split('.')[1]}"
+    for file in (folder / f"{new}.scad", folder / "exports" / f"{new}.scad"):
+        if file.is_file():
+            file.write_text(re.sub(r"\A// title: .*", lambda _: f"// title: {name}", file.read_text(encoding="utf8")), encoding="utf8")
+    workspace._write_json(folder / "meta.json", {**meta, "name": name, "slug": new, "updated": time.time()})
+    return new
 
 
 def is_heavy(source: str) -> bool:

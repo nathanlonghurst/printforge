@@ -1,22 +1,31 @@
-// The space: one print, or several placed together.
+// One object by itself, or a space: several objects placed together.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Badge } from "@cloudflare/kumo/components/badge";
+import { Banner } from "@cloudflare/kumo/components/banner";
+import { Breadcrumbs } from "@cloudflare/kumo/components/breadcrumbs";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Collapsible } from "@cloudflare/kumo/components/collapsible";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
-import { Input } from "@cloudflare/kumo/components/input";
+import { Empty } from "@cloudflare/kumo/components/empty";
+import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Select } from "@cloudflare/kumo/components/select";
+import { Sidebar } from "@cloudflare/kumo/components/sidebar";
+import { Tabs } from "@cloudflare/kumo/components/tabs";
+import { Toolbar } from "@cloudflare/kumo/components/toolbar";
 import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { ArrowsOutCardinal } from "@phosphor-icons/react/dist/csr/ArrowsOutCardinal";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
-import { Copy } from "@phosphor-icons/react/dist/csr/Copy";
 import { DownloadSimple } from "@phosphor-icons/react/dist/csr/DownloadSimple";
+import { Eye } from "@phosphor-icons/react/dist/csr/Eye";
+import { EyeSlash } from "@phosphor-icons/react/dist/csr/EyeSlash";
+import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { SidebarSimple } from "@phosphor-icons/react/dist/csr/SidebarSimple";
 import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
-import { DRAG_TYPE, api, importFile, isFileDrag, pageUrl, post, sizeText, token } from "./api.js";
-import { FormDialog, Logo, useToast } from "./bits.jsx";
+import { AddPanel } from "./AddPanel.jsx";
+import { DRAG_TYPE, api, importFile, isFileDrag, pageUrl, post, sizeText, spaceCall, token } from "./api.js";
+import { Back, IconButton, Logo, NameDialog, useToast } from "./bits.jsx";
 import { cssVar, unpack } from "./mesh.js";
 import { Draft, Settings, readNumber, useDark } from "./Settings.jsx";
-import { Shelf } from "./Shelf.jsx";
 import { Stage } from "./Stage.js";
 
 const HOME = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
@@ -26,22 +35,25 @@ const pick = (from, keys) => Object.fromEntries(keys.map((k) => [k, from[k]]));
 const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 const payload = (o) => ({ slug: o.slug, values: changedValues(o, o.defaults), colors: o.colors, ...(o.item ? { item: o.item } : {}), ...pick(o, PLACE) });
 const changedValues = (o, base) => Object.fromEntries(Object.entries(o.values).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(base[k])));
-const isTurned = (o) => Boolean(o.rx || o.ry || o.rz);
+const CLIP = "printforge-copied";
 
 export function Editor({ slug }) {
   const [objects, setObjects] = useState([]);
   const [selected, setSelected] = useState(null);
   const [tool, setTool] = useState("translate");
-  const [opened, setOpened] = useState({ slug, name: slug ? "" : "New space", space: !slug, version: null });
+  const [opened, setOpened] = useState({ slug, name: "", space: false, version: null, folder: "" });
+  const [adding, setAdding] = useState(false); // the left sidebar lists your objects
   const [saved, setSaved] = useState("[]"); // the space as last saved
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
   const [saving, setSaving] = useState(false);
-  const [naming, setNaming] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [size, setSize] = useState(null);
   const [problem, setProblem] = useState("");
   const [left, setLeft] = useState(window.innerWidth > 760);
   const [right, setRight] = useState(true);
   const [dropping, setDropping] = useState(false);
-  const [toast, toastNode] = useToast();
+  const toast = useToast();
   const dark = useDark();
 
   const pane = useRef(null);
@@ -52,6 +64,13 @@ export function Editor({ slug }) {
   const turns = useRef({}); // id -> number of the latest build
   const nextId = useRef(1);
   const byHand = useRef(null); // the objects before the drag in progress
+  const queue = useRef(Promise.resolve()); // one thing is added at a time
+  const openedRef = useRef(opened);
+  const busy = useRef(false); // saving: the new version on disk is ours
+  const open = useCallback((change) => {
+    openedRef.current = { ...openedRef.current, ...change };
+    setOpened(openedRef.current);
+  }, []);
 
   const commit = useCallback((next) => {
     now.current = next;
@@ -120,7 +139,7 @@ export function Editor({ slug }) {
   }, []);
 
   const add = useCallback(async (which, { target = "beside", from = {}, quiet } = {}) => {
-    const meta = await load(which);
+    let meta = await load(which);
     if (meta.space) { // a space inside a space: its prints join this one, in the same arrangement
       const ids = [];
       const shift = target === "beside" ? besideShift() : target;
@@ -128,6 +147,11 @@ export function Editor({ slug }) {
         ids.push(...(await add(one.slug, { target: null, from: { ...one, x: one.x + shift.x, y: one.y + shift.y, z: one.z + (shift.z || 0) }, quiet: true })));
       }
       return ids;
+    }
+    const { space, slug: page } = openedRef.current;
+    if (space && !which.startsWith(`${page}.`)) { // a space keeps a copy of its own, so edits here never reach the original
+      which = (await spaceCall("add", { space: page, slug: which })).slug;
+      meta = await load(which);
     }
     if (!quiet) remember();
     const id = `o${nextId.current++}`;
@@ -147,15 +171,69 @@ export function Editor({ slug }) {
     return taken.isEmpty() ? { x: 0, y: 0 } : { x: Math.ceil(taken.max.x + GAP), y: 0 };
   }
 
-  const addHere = useCallback(async (which, target) => {
+  // Copies got names of their own, or the space was renamed.
+  const reslug = useCallback((slugs, versions = {}) => {
+    const change = (o) => (slugs[o.id] ? { ...o, slug: slugs[o.id], version: versions[o.id] ?? o.version } : o);
+    undo.current = undo.current.map((list) => list.map(change));
+    commit(now.current.map(change));
+  }, [commit]);
+
+  // Write the space to the library. Without `name`, over the one that is open.
+  const store = useCallback(async (action, body) => {
+    const sent = now.current;
+    const list = sent.map(payload);
+    busy.current = true;
+    setSaving(true);
     try {
-      const ids = await add(which, { target });
-      setSelected(ids.length === 1 ? ids[0] : null);
-      if (target === "beside" && now.current.length > 1) stage.current.view();
-    } catch (error) {
-      toast(error.message);
+      const data = await spaceCall(action, { ...body, objects: list });
+      const by = (values) => Object.fromEntries(sent.map((o, i) => [o.id, values[i]]));
+      reslug(by(data.objects.map((o) => o.slug)), by(data.versions));
+      setSaved(JSON.stringify(list.map((one, i) => ({ ...one, slug: data.objects[i].slug }))));
+      open({ slug: data.slug, name: data.name, space: true, version: data.version });
+      return data;
+    } finally {
+      busy.current = false;
+      setSaving(false);
     }
-  }, [add, toast]);
+  }, [open, reslug]);
+
+  const visit = (to, name) => {
+    document.title = `${name} – PrintForge`;
+    window.history.replaceState(null, "", pageUrl(`/m/${to}`));
+  };
+
+  // Every way to add something goes through here. An object by itself stays as it
+  // is: adding to it makes a new space, saved right away, with copies of both.
+  const addHere = useCallback((which, target, from) => {
+    queue.current = queue.current.then(async () => {
+      try {
+        const ids = await add(which, { target, from });
+        if (from) { // pasted: beside everything, the way it was turned
+          const taken = new Set(ids);
+          const box = stage.current.bounds(ids[0]);
+          const edge = Math.max(...now.current.filter((o) => !taken.has(o.id)).map((o) => stage.current.bounds(o.id).max.x));
+          if (Number.isFinite(edge)) {
+            const o = find(ids[0]);
+            const spot = { ...pick(o, PLACE), x: Math.round(o.x + edge + GAP - box.min.x) };
+            stage.current.place(o.id, spot);
+            patch(o.id, spot);
+            measure();
+          }
+        }
+        if (!openedRef.current.space && now.current.length > 1) {
+          const data = await store("new", { name: `${openedRef.current.name} space`, folder: openedRef.current.folder });
+          visit(data.slug, data.name);
+          undo.current = []; // the object alone is a page of its own
+          toast(`Made a new space, “${data.name}”. The originals stay as they are.`);
+        }
+        setSelected(ids.length === 1 ? ids[0] : null);
+        if (target === "beside" || from) stage.current.view();
+      } catch (error) {
+        toast(error.message);
+      }
+    });
+    return queue.current;
+  }, [add, measure, patch, store, toast]);
 
   const remove = useCallback((id) => {
     remember();
@@ -165,12 +243,19 @@ export function Editor({ slug }) {
     measure();
   }, [commit, measure, remember]);
 
-  const duplicate = useCallback(async (id) => {
-    const object = find(id);
-    const box = stage.current.bounds(id);
-    const [copy] = await add(object.slug, { target: null, from: { ...payload(object), values: object.values, x: Math.round(object.x + (box.max.x - box.min.x) + GAP) } });
-    setSelected(copy);
-  }, [add]);
+  const hide = useCallback((id, hidden) => {
+    patch(id, { hidden });
+    if (hidden) setSelected((s) => (s === id ? null : s));
+  }, [patch]);
+
+  const copy = useCallback((id) => {
+    try { sessionStorage.setItem(CLIP, JSON.stringify(payload(find(id)))); } catch { /* private window */ }
+  }, []);
+  const paste = useCallback(() => {
+    const one = JSON.parse(sessionStorage.getItem(CLIP) || "null");
+    if (one) addHere(one.slug, null, one);
+    return Boolean(one);
+  }, [addHere]);
 
   const move = useCallback((id, place, done = true) => {
     if (done) {
@@ -208,15 +293,15 @@ export function Editor({ slug }) {
     stage.current = new Stage(pane.current, handlers);
     (async () => {
       if (!token) return setProblem("This link is missing its key. Open the page again from your AI app or with “printforge library”.");
-      if (!slug) return;
       try {
         const meta = await load(slug);
         document.title = `${meta.name} – PrintForge`;
-        setOpened({ slug, name: meta.name, space: Boolean(meta.space), version: meta.version });
+        open({ slug, name: meta.name, space: Boolean(meta.space), version: meta.version, folder: meta.folder });
         if (meta.space) {
           for (const one of meta.space) await add(one.slug, { target: null, from: one, quiet: true });
           commit(now.current.map((o) => ({ ...o, open: false })));
           setSaved(JSON.stringify(now.current.map(payload)));
+          setAdding(!now.current.length); // nothing else to do in an empty space
         } else await add(slug, { target: { x: 0, y: 0, z: 0 }, quiet: true });
         stage.current.view();
       } catch (error) {
@@ -229,6 +314,8 @@ export function Editor({ slug }) {
   moveRef.current = move;
 
   useEffect(() => { stage.current.select(selected); }, [selected]);
+  useEffect(() => { stage.current.fixed = !opened.space; }, [opened.space, objects]);
+  useEffect(() => { for (const o of objects) stage.current.hide(o.id, Boolean(o.hidden)); }, [objects]);
   useEffect(() => { stage.current.tool(tool); }, [tool]);
   useEffect(() => { stage.current.theme(Object.fromEntries(now.current.map((o) => [o.id, o.colors]))); }, [dark]);
   useEffect(() => {
@@ -238,37 +325,45 @@ export function Editor({ slug }) {
   }, [selected, commit]);
 
   // ---- saving and exporting --------------------------------------------------
-  const isSpace = opened.space || objects.length !== 1 || isTurned(objects[0]) || objects[0].slug !== opened.slug;
+  const isSpace = opened.space;
   const only = isSpace ? null : objects[0];
   const dirty = only
     ? !same(only.values, only.defaults) || !same(only.colors, only.savedColors)
-    : objects.length > 0 && JSON.stringify(objects.map(payload)) !== saved;
-  const ready = objects.length > 0 && objects.every((o) => !o.busy && !o.problems);
+    : isSpace && JSON.stringify(objects.map(payload)) !== saved;
+  const ready = objects.every((o) => !o.busy && !o.problems);
 
-  async function save(name = opened.name) {
-    setSaving(true);
+  async function save() {
     try {
-      if (only) {
-        const data = await (await post(`/api/m/${only.slug}/save`, { values: only.values, colors: only.colors })).json();
-        patch(only.id, { version: data.version, defaults: only.values, savedColors: only.colors });
-        setOpened((o) => ({ ...o, version: data.version }));
-      } else {
-        const list = objects.map(payload);
-        const data = await (await post("/api/space/save", { name, objects: list, replacing: opened.space ? opened.slug : "" })).json();
-        setSaved(JSON.stringify(list));
-        setOpened({ slug: data.slug, name, space: true, version: data.version });
-        document.title = `${name} – PrintForge`;
-        window.history.replaceState(null, "", pageUrl(`/m/${data.slug}`));
+      if (isSpace) await store("save", { name: opened.name, replacing: opened.slug });
+      else {
+        busy.current = true;
+        setSaving(true);
+        try {
+          const data = await (await post(`/api/m/${only.slug}/save`, { values: only.values, colors: only.colors })).json();
+          patch(only.id, { version: data.version, defaults: only.values, savedColors: only.colors });
+          open({ version: data.version });
+        } finally {
+          busy.current = false;
+          setSaving(false);
+        }
       }
       toast("Saved. The print files are up to date too.");
-    } finally {
-      setSaving(false);
+    } catch (error) {
+      toast(error.message);
     }
   }
-  const onSave = () => (isSpace && !(opened.space && opened.slug) ? setNaming(true) : save().catch((e) => toast(e.message)));
+
+  async function rename(name) {
+    const data = await spaceCall("rename", { space: opened.slug, name });
+    const swap = (which) => (which.startsWith(`${opened.slug}.`) ? data.slug + which.slice(opened.slug.length) : which);
+    reslug(Object.fromEntries(now.current.map((o) => [o.id, swap(o.slug)])));
+    setSaved((text) => JSON.stringify(JSON.parse(text).map((one) => ({ ...one, slug: swap(one.slug) }))));
+    open({ slug: data.slug, name: data.name });
+    visit(data.slug, data.name);
+  }
 
   async function download(format) {
-    const name = only ? only.slug : opened.space && opened.slug ? opened.slug : "space";
+    const name = opened.slug;
     let url;
     if (only) {
       const q = (v) => encodeURIComponent(JSON.stringify(v));
@@ -278,7 +373,7 @@ export function Editor({ slug }) {
       try {
         const res = await post("/api/space/export", { name: opened.name, format, objects: objects.map(payload) });
         url = URL.createObjectURL(await res.blob());
-        toast(res.headers.get("X-PrintForge-Note") || `Exported ${objects.length} prints as one .${format} file.`);
+        toast(res.headers.get("X-PrintForge-Note") || `Exported ${objects.length} ${objects.length === 1 ? "object" : "objects"} as one .${format} file.`);
       } catch (error) {
         return toast(error.message);
       }
@@ -300,22 +395,26 @@ export function Editor({ slug }) {
   }, [isSpace, dirty]);
 
   // ---- the AI saved a new version ----------------------------------------------
-  const openedRef = useRef(opened);
-  openedRef.current = opened;
   useEffect(() => {
     let stop = false;
     (async () => {
       while (!stop) {
         await new Promise((r) => setTimeout(r, 2000));
-        if (document.hidden) continue;
+        if (document.hidden || busy.current) continue;
         const names = new Set(now.current.map((o) => o.slug));
         if (openedRef.current.space && openedRef.current.slug) names.add(openedRef.current.slug);
         for (const which of names) {
           try {
             const { version } = await (await api(`/api/m/${which}/version`)).json();
+            if (busy.current) break;
             const { slug: page, space, version: mine } = openedRef.current;
             if (space && which === page) {
-              if (version && mine && version !== mine) window.location.reload();
+              if (!version || !mine || version === mine) continue;
+              // The AI moved things, or only changed the shape of one object, which is picked up below.
+              const meta = await load(which);
+              const fresh = JSON.stringify(meta.space.map((o) => ({ slug: o.slug, values: o.values, colors: o.colors, ...(o.item ? { item: o.item } : {}), ...pick(o, PLACE) })));
+              if (fresh === savedRef.current) open({ version: meta.version });
+              else window.location.reload();
               continue;
             }
             const old = now.current.filter((o) => o.slug === which && o.version !== version);
@@ -334,7 +433,7 @@ export function Editor({ slug }) {
       }
     })();
     return () => { stop = true; };
-  }, [build, load, patch, toast]);
+  }, [build, load, open, patch, toast]);
 
   // ---- keys --------------------------------------------------------------------
   useEffect(() => {
@@ -343,7 +442,11 @@ export function Editor({ slug }) {
       const key = event.key.toLowerCase();
       const mod = event.metaKey || event.ctrlKey;
       if (mod && key === "z") stepBack();
-      else if (mod && key === "d" && selected) duplicate(selected);
+      else if (mod && key === "c" && !String(window.getSelection())) {
+        const which = selected || (!openedRef.current.space && now.current[0]?.id);
+        if (!which) return;
+        copy(which);
+      } else if (mod && key === "v") { if (!paste()) return; }
       else if (mod) return;
       else if ((key === "delete" || key === "backspace") && selected) remove(selected);
       else if (key === "escape") setSelected(null);
@@ -354,7 +457,7 @@ export function Editor({ slug }) {
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
-  }, [duplicate, remove, selected, stepBack]);
+  }, [copy, paste, remove, selected, stepBack]);
 
   // ---- dropping prints and files ---------------------------------------------------
   const drop = async (event) => {
@@ -381,18 +484,29 @@ export function Editor({ slug }) {
 
   const fallback = useMemo(() => cssVar("--model", "#8fb4ff").toUpperCase(), [dark]);
   const imported = only?.kind === "imported";
+  const home = pageUrl("/", opened.folder ? `&folder=${encodeURIComponent(opened.folder)}` : "");
   const problems = objects.filter((o) => o.problems);
   return (
     <div id="app">
       <header id="topbar">
-        <Button id="toggle-left" size="sm" variant="ghost" shape="square" icon={SidebarSimple} aria-label="Show or hide your prints" aria-pressed={left} onClick={() => setLeft(!left)} />
-        <a className="brand" id="home-link" href={pageUrl("/")} title="All prints"><Logo /><span className="brand-name">PrintForge</span></a>
-        <span className="slash" aria-hidden="true">/</span>
-        <h1 id="model-name">{isSpace && !opened.space ? "New space" : opened.name}</h1>
+        <Back onClick={() => { window.location.href = home; }} />
+        <Logo />
+        <nav id="crumbs" aria-label="Where you are">
+          <Breadcrumbs size="sm">
+            <Breadcrumbs.Link href={pageUrl("/")}>PrintForge</Breadcrumbs.Link>
+            {opened.name && [
+              <Breadcrumbs.Separator key="1" />,
+              <Breadcrumbs.Link key="2" href={pageUrl("/", `&view=${isSpace ? "spaces" : "objects"}`)}>{isSpace ? "Spaces" : "Objects"}</Breadcrumbs.Link>,
+              <Breadcrumbs.Separator key="3" />,
+              <Breadcrumbs.Current key="4">{opened.name}</Breadcrumbs.Current>,
+            ]}
+          </Breadcrumbs>
+          {isSpace && <IconButton id="rename" icon={PencilSimple} label="Rename" disabled={saving} onClick={() => setRenaming(true)} />}
+        </nav>
         <div className="topbar-right">
-          {dirty && ready && <Button id="save-btn" size="sm" variant="primary" loading={saving} onClick={onSave}>{isSpace ? "Save space" : "Save"}</Button>}
+          {dirty && ready && <Button id="save-btn" size="sm" variant="primary" loading={saving} onClick={save}>Save</Button>}
           <DropdownMenu>
-            <DropdownMenu.Trigger render={<Button id="export-btn" size="sm" icon={DownloadSimple} disabled={!ready}>Export</Button>} />
+            <DropdownMenu.Trigger render={<Button id="export-btn" size="sm" icon={DownloadSimple} disabled={!ready || !objects.length}>Export</Button>} />
             <DropdownMenu.Content align="end">
               {imported && <DropdownMenu.Item id="dl-original" onClick={() => download("original")}>Original file</DropdownMenu.Item>}
               <DropdownMenu.Item id="dl-3mf" onClick={() => download("3mf")}>3MF, with colors</DropdownMenu.Item>
@@ -400,37 +514,38 @@ export function Editor({ slug }) {
               {!imported && <DropdownMenu.Item id="dl-scad" onClick={() => download("scad")}>OpenSCAD file</DropdownMenu.Item>}
             </DropdownMenu.Content>
           </DropdownMenu>
-          <Button id="toggle-right" className="flip" size="sm" variant="ghost" shape="square" icon={SidebarSimple} aria-label="Show or hide settings" aria-pressed={right} onClick={() => setRight(!right)} />
+          <IconButton id="toggle-left" icon={SidebarSimple} label="Show or hide the left sidebar" aria-pressed={left} onClick={() => setLeft(!left)} />
+          <IconButton id="toggle-right" className="flip" icon={SidebarSimple} label="Show or hide settings" aria-pressed={right} onClick={() => setRight(!right)} />
         </div>
       </header>
 
-      <div id="layout">
-        {left && <Shelf onAdd={(which) => addHere(which, "beside")} toast={toast} />}
+      <Sidebar.Provider contained open={left} collapsible="offcanvas" mobileBreakpoint={1} className="layout">
+        <AddPanel open={adding} setOpen={setAdding} onAdd={(which) => addHere(which, "beside")} toast={toast} />
 
         <main id="viewer" ref={pane} className={dropping ? "dropping" : ""} onDragOver={over} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setDropping(false)} onDrop={drop}>
           <div className="overlay top">
             {selected && (
-              <div className="views" role="group" aria-label="Tool">
-                <button type="button" id="tool-move" aria-pressed={tool === "translate"} title="Move (M)" onClick={() => setTool("translate")}><ArrowsOutCardinal size={14} /> Move</button>
-                <button type="button" id="tool-turn" aria-pressed={tool === "rotate"} title="Turn (R)" onClick={() => setTool("rotate")}><ArrowsClockwise size={14} /> Turn</button>
-              </div>
+              <Tabs
+                size="sm" value={tool} onValueChange={setTool} className="tools"
+                tabs={[{ value: "translate", label: <><ArrowsOutCardinal size={14} /> Move</> }, { value: "rotate", label: <><ArrowsClockwise size={14} /> Turn</> }]}
+              />
             )}
-            <div className="views" role="group" aria-label="View">
+            <Toolbar size="sm" aria-label="View">
               {[["iso", "3D"], ["front", "Front"], ["side", "Side"], ["top", "Top"]].map(([key, label]) => (
-                <button key={key} type="button" data-view={key} onClick={() => stage.current.view(key)}>{label}</button>
+                <Toolbar.Button key={key} data-view={key} onClick={() => stage.current.view(key)}>{label}</Toolbar.Button>
               ))}
-            </div>
+            </Toolbar>
           </div>
-          {!objects.length && !problem && !slug && <p className="hint">Drag a print here from the left, or drop a 3MF, STL or SCAD file.</p>}
-          {problem && <p className="hint">{problem}</p>}
+          {isSpace && !objects.length && !problem && <div className="hint"><Empty title="This space is empty" description="Drag an object here from the left, or drop a 3MF, STL or SCAD file." /></div>}
+          {problem && <div className="hint"><Empty title="Can't open this" description={problem} /></div>}
           <div className="overlay bottom">
-            {size && <span id="model-size" className="chip mono">{sizeText(size, 1)}</span>}
-            {objects.some((o) => o.busy) && <span id="building" className="chip">Building…</span>}
-            <span className="tips">{selected ? "Drag to move · Arrows for height · Delete to remove" : "Click a print to move it · Drag to look around"}</span>
+            {size && <Badge variant="outline"><span id="model-size" className="mono">{sizeText(size, 1)}</span></Badge>}
+            {objects.some((o) => o.busy) && <Badge variant="outline"><span id="building">Building…</span></Badge>}
+            {isSpace && objects.length > 0 && <span className="tips">{selected ? "Drag to move · Arrows for height · Delete to remove" : "Click an object to move it · Drag to look around"}</span>}
           </div>
           {problems.length > 0 && (
-            <div id="errors" role="alert">
-              {problems.map((o) => <div key={o.id}><strong>{o.name}</strong><ul>{o.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>)}
+            <div id="errors">
+              {problems.map((o) => <Banner key={o.id} variant="error" title={o.name} description={<ul>{o.problems.map((p) => <li key={p}>{p}</li>)}</ul>} />)}
             </div>
           )}
         </main>
@@ -438,14 +553,14 @@ export function Editor({ slug }) {
         {right && (
           <aside id="panel" aria-label="Settings">
             {objects.map((o) => (
-              <Collapsible.Root key={o.id} open={o.open} onOpenChange={(open) => patch(o.id, { open })} className={`card object ${o.id === selected ? "selected" : ""}`} data-object={o.id} data-slug={o.slug}>
+              <Collapsible.Root key={o.id} open={o.open} onOpenChange={(now) => patch(o.id, { open: now })} render={<LayerCard />} className={`object ${o.id === selected ? "selected" : ""} ${o.hidden ? "hidden-object" : ""}`} data-object={o.id} data-slug={o.slug.split(".").pop()}>
                 <div className="object-head">
-                  <Collapsible.Trigger render={<button type="button" className="object-name" />}>
+                  <Collapsible.Trigger render={<Button size="sm" variant="ghost" className="fold object-name" />}>
                     <CaretRight size={12} weight="bold" className="caret" />
                     <span>{o.name}</span>
                   </Collapsible.Trigger>
-                  <Button size="sm" variant="ghost" shape="square" icon={Copy} aria-label={`Duplicate ${o.name}`} title="Duplicate" onClick={() => duplicate(o.id)} />
-                  <Button size="sm" variant="ghost" shape="square" icon={Trash} aria-label={`Remove ${o.name} from the space`} title="Remove from the space" onClick={() => remove(o.id)} />
+                  {isSpace && objects.length > 1 && <IconButton className="hide-btn" icon={o.hidden ? EyeSlash : Eye} aria-pressed={Boolean(o.hidden)} tip={o.hidden ? "Show" : "Hide. It is still exported."} label={`${o.hidden ? "Show" : "Hide"} ${o.name}`} onClick={() => hide(o.id, !o.hidden)} />}
+                  {isSpace && <IconButton icon={Trash} tip="Take it out of this space" label={`Remove ${o.name} from the space`} onClick={() => remove(o.id)} />}
                 </div>
                 <Collapsible.Panel className="object-body">
                   {o.items.length > 0 && (
@@ -463,7 +578,7 @@ export function Editor({ slug }) {
                     onValues={(values) => { patch(o.id, { values }); later(o.id); }}
                     onColors={(colors) => { patch(o.id, { colors }); stage.current.paint(o.id, colors); }}
                   />
-                  <Position object={o} onPlace={(change) => move(o.id, { ...pick(o, PLACE), ...change })} onTurn={(turn) => move(o.id, stage.current.turned(o.id, pick(o, PLACE), turn))} onBed={() => move(o.id, { ...pick(o, PLACE), z: Math.round((o.z - stage.current.bounds(o.id).min.z) * 1000) / 1000 })} />
+                  {isSpace && <Position object={o} onPlace={(change) => move(o.id, { ...pick(o, PLACE), ...change })} onTurn={(turn) => move(o.id, stage.current.turned(o.id, pick(o, PLACE), turn))} onBed={() => move(o.id, { ...pick(o, PLACE), z: Math.round((o.z - stage.current.bounds(o.id).min.z) * 1000) / 1000 })} />}
                   {(!same(o.values, o.defaults) || !same(o.colors, o.savedColors)) && (
                     <Button size="sm" variant="ghost" className="reset" onClick={() => { remember(); patch(o.id, { values: o.defaults, colors: o.savedColors }); build(o.id); }}>Reset settings</Button>
                   )}
@@ -472,10 +587,9 @@ export function Editor({ slug }) {
             ))}
           </aside>
         )}
-      </div>
+      </Sidebar.Provider>
 
-      {naming && <NameSpace onClose={() => setNaming(false)} save={save} />}
-      {toastNode}
+      {renaming && <NameDialog title="Rename this space" ok="Rename" start={opened.name} onClose={() => setRenaming(false)} submit={rename} />}
       <datalist id="filaments">
         {["#FFFFFF", "#000000", "#8E9089", "#C12E1F", "#F2B822", "#F4EE2A", "#FF6A13", "#00AE42", "#0A2989", "#0086D6", "#5E43B7", "#F5547C", "#9D432C", "#F7E6DE"].map((c) => <option key={c} value={c} />)}
       </datalist>
@@ -498,7 +612,7 @@ function Position({ object, onPlace, onTurn, onBed }) {
   const [open, setOpen] = useState(false);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="position">
-      <Collapsible.Trigger render={<button type="button" className="position-name" />}>
+      <Collapsible.Trigger render={<Button size="sm" variant="ghost" className="fold position-name" />}>
         <CaretRight size={10} weight="bold" className="caret" /> Position
       </Collapsible.Trigger>
       <Collapsible.Panel>
@@ -515,14 +629,5 @@ function Position({ object, onPlace, onTurn, onBed }) {
         <Button size="sm" className="on-bed" onClick={onBed}>Put on the bed</Button>
       </Collapsible.Panel>
     </Collapsible.Root>
-  );
-}
-
-function NameSpace({ onClose, save }) {
-  const [name, setName] = useState("");
-  return (
-    <FormDialog title="Save this space" ok="Save" onClose={onClose} submit={() => { if (!name.trim()) throw new Error("Give it a name."); return save(name.trim()); }}>
-      <Input id="dialog-name" aria-label="Name" placeholder="Desk set" maxLength={60} autoFocus autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
-    </FormDialog>
   );
 }

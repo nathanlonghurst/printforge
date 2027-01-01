@@ -21,6 +21,7 @@ export class Stage {
     this.objects = new Map(); // id -> { holder, model, box, middle }
     this.selected = null;
     this.queued = false;
+    this.fixed = false; // an object by itself has nowhere to go: only the camera moves
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
@@ -146,6 +147,13 @@ export class Stage {
     this.draw();
   }
 
+  hide(id, hidden) {
+    const one = this.objects.get(id);
+    if (!one || one.holder.visible === !hidden) return;
+    one.holder.visible = !hidden;
+    this.draw();
+  }
+
   paint(id, colors) {
     const one = this.objects.get(id);
     if (one) paint(one.model, colors);
@@ -236,7 +244,7 @@ export class Stage {
   }
 
   hit(caster) {
-    return caster.intersectObjects([...this.objects.values()].map((o) => o.model), true)[0];
+    return caster.intersectObjects([...this.objects.values()].filter((o) => o.holder.visible).map((o) => o.model), true)[0];
   }
 
   // Where something dropped at this pixel should stand: on the bed, on top of a
@@ -256,7 +264,7 @@ export class Stage {
   // Drag a print by its body: it slides at its own height.
   press(event) {
     if (event.button !== 0 || this.arrows.axis) return;
-    const hit = this.hit(this.ray(event.clientX, event.clientY));
+    const hit = this.fixed ? undefined : this.hit(this.ray(event.clientX, event.clientY));
     let owner = hit?.object;
     while (owner && !owner.userData.id) owner = owner.parent;
     const id = owner?.userData.id;
