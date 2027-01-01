@@ -60,7 +60,7 @@ other static rules still apply). A copy is kept, marked as imported.
 - **Spaces and objects** (the owner's words, 2027-01-01): an object is one print; a space is
   several placed together, exported as one file that OpenSCAD puts together.
   - A space is always real: saved and named from the start, never an unsaved placeholder.
-    Adding to an object by itself makes a new space.
+    Pasting or dropping onto an object by itself makes a new space.
   - A space has its own copies. Editing them never changes the originals.
   - Taking an object out of a space (trash can, Delete) deletes nothing from the library.
     Copying is Cmd/Ctrl+C and Cmd/Ctrl+V, with no copy button. Each object has a hide button.
@@ -226,5 +226,12 @@ run `printforge@latest setup`. People on 0.2.0/0.2.1 need `uv cache clean printf
 0.3.0 (2026-12-31): reading existing files, the library with folders, spaces, colors, blank
 templates, the React page in ui/, and 11 tools (was 5). The owner's own Claude app and Claude
 Code run this folder as `printforge-dev`.
+
+Not released yet (2027-01-01, branch `browser-tests`): spaces and objects as described above,
+the new home page and sidebar, own copies per space, hide, copy and paste, and the browser
+tests in Firefox and WebKit (.github/workflows/browsers.yml). `do_POST` now reads the whole
+body, so the next request on the same connection is never garbled.
+- After changing any .py file, the owner must quit and reopen the Claude app. Refreshing only
+  updates the page (app.js), and a new page on an old server says "Unknown endpoint."
 
 Next: owner tests from the landing page on a clean machine; then the items above.

@@ -78,6 +78,7 @@ version rather than asking more, unless a must-fit measurement is still missing.
    Try other clearances with `values`, then set the good one as the new default.
 7. **Several prints in one space: `arrange_prints`.** Leave out the place to line them up,
    or use `at`, `on` or `offset`. It reports collisions; look at the "top" view too.
+   A space keeps its own copies, so changing one never changes the original.
    A space the user already made: `find_prints(name=...)` lists what is in it and where.
    Send the whole list again with your changes, giving x, y, z as `offset` and rx, ry, rz
    as `turn`. **`organize_prints`** sorts prints into folders. Use it only when asked.
