@@ -389,7 +389,7 @@ async def check_fit(
 
     Returns for each pair: "collide" (with the size and
     place of each overlap; one 0.1-0.3 mm thin can be a snap or press fit made on purpose), "touch",
-    "clear" or "apart". Unless they collide, second_can_move_mm says how far the second can
+    "clear" or "apart" ("no collision" when the gaps took too long to measure). Unless they collide, second_can_move_mm says how far the second can
     slide each way before it hits the first, measured up to 5 mm; 0 means it touches there.
     A snug fit has about 0.1-0.2 mm per side, a loose one 0.3-0.4. This is the designed gap:
     real prints vary by about 0.1 mm, so suggest a small test print for a tight fit."""

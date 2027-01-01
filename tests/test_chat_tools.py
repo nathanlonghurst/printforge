@@ -3,11 +3,13 @@
 import json
 
 import pytest
-from conftest import needs_openscad
+from conftest import has_openscad, needs_openscad
 from mcp.server.mcpserver.exceptions import ToolError
 
-from printforge import library, server, workspace
+from printforge import fit, library, openscad, server, workspace
 from test_viewer import _env  # noqa: F401 - isolates the home folder
+
+needs_fast = pytest.mark.skipif(not has_openscad() or not openscad.fast_flags(), reason="this OpenSCAD is too slow for round parts")
 
 BOX = "// title: Box\ndifference() { cube([40, 30, 20]); translate([5, 5, 5]) cube([20.4, 10.4, 20]); }"
 PLUG = "// title: Plug\nwidth = 20; // [10:30]\ncube([width, 10, 15]);"
@@ -45,13 +47,23 @@ async def test_fit_finds_a_collision(box_and_plug):
     assert row["result"] == "apart" and row["between_boxes_mm"] == {"x": 60.0}
 
 
-@needs_openscad
+@needs_fast
 async def test_resting_on_a_face_does_not_block_sliding():
     workspace.save_model("Post", "cube([60, 60, 4], center = true); translate([0, 0, 2]) cylinder(d = 20, h = 30, $fn = 64);")
     workspace.save_model("Ring", "difference() { cylinder(d = 30, h = 20, $fn = 64); translate([0, 0, -1]) cylinder(d = 21, h = 22, $fn = 64); }")
     (row,) = read(await server.check_fit("Post", "Ring", offset=[0, 0, 2], views=[]))["pairs"]
     assert row["result"] == "touch" and row["second_can_move_mm"]["-z"] == 0
     assert row["gap_per_side_when_centered_mm"] == pytest.approx({"x": 0.5, "y": 0.5}, abs=0.03)
+
+
+@needs_openscad
+async def test_a_slow_openscad_still_says_if_parts_collide(box_and_plug, monkeypatch):
+    def too_slow(*_):
+        raise openscad.BuildError("too slow", timed_out=True)
+
+    monkeypatch.setattr(fit, "_gaps", too_slow)
+    (row,) = read(await server.check_fit("Box", "Plug", offset=[5.1, 5.2, 5], views=[]))["pairs"]
+    assert row["result"] == "no collision" and "gaps_not_measured" in row
 
 
 async def test_fit_needs_two_prints_or_a_space(box_and_plug):

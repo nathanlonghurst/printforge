@@ -6,6 +6,7 @@ import pytest
 from conftest import needs_openscad
 
 from printforge import check, colormesh, importer, library, params, server, space, viewer, workspace
+from test_colormesh import needs_color
 from test_viewer import _env, _get, _post  # noqa: F401 - isolates the home folder
 
 TRAY = """// title: Tray
@@ -62,7 +63,7 @@ def test_openscad_and_the_mesh_agree_on_turns(two):
     assert lo == pytest.approx(lo2, abs=0.01) and hi == pytest.approx(hi2, abs=0.01)
 
 
-@needs_openscad
+@needs_color
 def test_picked_colors(two):
     objects = space.clean([at(two[0], colors={"#FF0000": "#0044CC"}), at(two[1], x=60, colors={"": "#00AE42"})])
     data, note = space.export("C", objects, "3mf")

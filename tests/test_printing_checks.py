@@ -82,3 +82,12 @@ def test_the_page_skips_the_review():
     assert check.check("cube(5); translate([30, 0, 10]) cube(8);", review=False).hints == [
         h for h in check.check("cube(5); translate([30, 0, 10]) cube(8);").hints if not h.startswith("Needs support")
     ]
+
+
+def test_letters_are_found_in_both_openscad_dialects():
+    tree = """linear_extrude(height = 2, center = false, convexity = 1{}, $fn = 0, $fa = 12, $fs = 2) {{
+\ttext(text = "Hi", size = 10, font = "", $fn = 0);
+}}"""
+    placed = lambda extra: lettering.find(tree.format(extra))[0].outer is not None  # noqa: E731
+    assert placed("") and placed(", scale = [1, 1]") and placed(", twist = 0, scale = 1")
+    assert not any(map(placed, (", scale = [1.5, 1]", ", scale = 1.2", ", scale = 0.5", ", twist = 30", ", twist = 0.5")))

@@ -17,6 +17,7 @@ REACH = 5.0  # mm: gaps are measured up to this
 STEPS = (0.01, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3, 4, REACH)
 WAYS = {"+x": (1, 0, 0), "-x": (-1, 0, 0), "+y": (0, 1, 0), "-y": (0, -1, 0), "+z": (0, 0, 1), "-z": (0, 0, -1)}
 NUDGE = 0.003  # mm
+EXTRA_TIME = 20  # seconds: OpenSCAD 2021 can take minutes over what a recent one does in one
 MAX_PAIRS = 12
 MAX_PLACES = 5  # overlaps listed for a pair
 
@@ -32,7 +33,7 @@ def _stl(parts: list[colormesh.Part]) -> bytes:
     return "\n".join([*out, "endsolid a", ""]).encode()
 
 
-def _overlaps(files: dict, moves: list[tuple], apart: float) -> list[list]:
+def _overlaps(files: dict, moves: list[tuple], apart: float, timeout: float = openscad.DEFAULT_TIMEOUT) -> list[list]:
     """For each move, the solid pieces where the prints overlap. Many moves are done
     in one run, laid out on a grid with `apart` mm between them."""
     side = math.ceil(len(moves) ** (1 / 3) - 1e-9)
@@ -44,7 +45,7 @@ def _overlaps(files: dict, moves: list[tuple], apart: float) -> list[list]:
     )
     out: list[list] = [[] for _ in moves]
     try:
-        data = openscad.build(source, "stl", files=files, binary=True).data
+        data = openscad.build(source, "stl", files=files, binary=True, timeout=timeout).data
     except openscad.BuildError as exc:
         if "top level object is empty" in exc.stderr:
             return out
@@ -108,7 +109,7 @@ def _gaps(files: dict, apart: float) -> dict:
     """Room each way, in mm. None: more than REACH."""
     def first_hits(tries: dict) -> dict:
         moves = [(way, d) for way, ds in tries.items() for d in ds]
-        found = _overlaps(files, [tuple(c * d for c in WAYS[w]) for w, d in moves], apart)
+        found = _overlaps(files, [tuple(c * d for c in WAYS[w]) for w, d in moves], apart, EXTRA_TIME)
         hits = {move for move, pieces in zip(moves, found) if pieces}
         return {w: next((k for k, d in enumerate(ds) if (w, d) in hits), None) for w, ds in tries.items()}
 
@@ -136,11 +137,17 @@ def pair(a: list[colormesh.Part], b: list[colormesh.Part], gaps: bool = True) ->
         return {"result": "apart", "between_boxes_mm": {k: v for k, v in between.items() if v > 0}}
     files = {"a.stl": _stl(a), "b.stl": _stl(b)}
     apart = 2.1 * max(1.0, *(abs(v) for v in (*alo, *ahi)))  # an overlap lies inside the first print's box
-    tries = _overlaps(files, [(0, 0, 0), *(tuple(c * NUDGE for c in way) for way in WAYS.values())], apart)
-    if tries[0]:
+    if shared := _overlaps(files, [(0, 0, 0)], 1)[0]:
         # A face resting on another can tie separate overlaps together. A tiny nudge off it parts them.
-        at = max(range(len(tries)), key=lambda i: len(tries[i]))
-        shared = _overlaps(files, [tuple(c * NUDGE for c in [(0, 0, 0), *WAYS.values()][at])], 1)[0]
+        nudges = [tuple(c * NUDGE for c in way) for way in WAYS.values()]
+        try:
+            tries = _overlaps(files, nudges, apart, EXTRA_TIME)
+            best = max(range(len(tries)), key=lambda i: len(tries[i]))
+            if len(tries[best]) > len(shared):
+                shared = _overlaps(files, [nudges[best]], 1)[0]
+        except openscad.BuildError as exc:
+            if not exc.timed_out:
+                raise
         shared.sort(key=_volume, reverse=True)
         places = []
         for lo, hi in map(_bounds, shared[:MAX_PLACES]):
@@ -151,7 +158,16 @@ def pair(a: list[colormesh.Part], b: list[colormesh.Part], gaps: bool = True) ->
         return out
     if not gaps:
         return {"result": "clear"}
-    room = _gaps(files, apart)
+    try:
+        room = _gaps(files, apart)
+    except openscad.BuildError as exc:
+        if not exc.timed_out:
+            raise
+        return {
+            "result": "no collision",
+            "gaps_not_measured": "It took OpenSCAD too long. The parts don't overlap, but the gap is unknown. "
+            "Lower $fn, or ask the user to install a recent OpenSCAD, which is much faster at this.",
+        }
     out = {
         "result": "touch" if 0.0 in room.values() else "clear",
         "second_can_move_mm": {w: f"more than {REACH:g}" if v is None else v for w, v in room.items()},

@@ -79,7 +79,9 @@ def _trace(text: Text, parents: list[str]) -> None:
                 return
         elif name == "linear_extrude":
             height = re.search(rf"\bheight = {NUMBER}", node)
-            if extruded or not height or re.search(r"\b(twist|scale) = ", node):
+            # OpenSCAD 2021 writes these out even when they do nothing
+            shaped = re.search(r"\btwist = (?!0[,)])|\bscale = (?!\[1, 1\]|1[,)])", node)
+            if extruded or not height or shaped:
                 return
             extruded = True
             h = float(height.group(1))
