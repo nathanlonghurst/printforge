@@ -165,11 +165,14 @@ def main() -> None:
         pw("click", "[data-slug=peg] .print-link")
         wait_for(f"{cards}.length === 1 && {idle}", "the peg by itself")
         assert js("document.querySelectorAll('.shelf-item').length") == 0
-        pw("click", "#add-object")
-        pw("click", "[data-shelf=block] button")
+        assert not js("!!document.getElementById('add-object')"), "only a space has Add object"
+        pw("click", "#topbar")
+        pw("press", "ControlOrMeta+c")
+        pw("press", "ControlOrMeta+v")
         wait_for("location.pathname === '/m/peg-space' && document.title === 'Peg space – PrintForge'", "a new space")
-        assert [o["slug"] for o in workspace.load_meta("peg-space")["space"]] == ["peg-space.peg", "peg-space.block"]
+        assert [o["slug"] for o in workspace.load_meta("peg-space")["space"]] == ["peg-space.peg", "peg-space.peg"]
         assert "space" not in workspace.load_meta("peg") and library.trash("peg-space.peg") is None
+        wait_for("!!document.getElementById('add-object')", "Add object in the new space")
         print("adding to an object made a space of its own")
         pw.no_errors()
         assert library.entries()  # nothing was lost

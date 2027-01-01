@@ -506,7 +506,7 @@ export function Editor({ slug }) {
       </header>
 
       <Sidebar.Provider contained open={left} collapsible="offcanvas" mobileBreakpoint={1} className="layout">
-        <AddPanel name={opened.name} back={() => { window.location.href = home; }} rename={isSpace && !saving ? () => setRenaming(true) : null} open={adding} setOpen={setAdding} onAdd={(which) => addHere(which, "beside")} toast={toast} />
+        <AddPanel name={opened.name} space={isSpace} back={() => { window.location.href = home; }} rename={isSpace && !saving ? () => setRenaming(true) : null} open={adding} setOpen={setAdding} onAdd={(which) => addHere(which, "beside")} toast={toast} />
 
         <main id="viewer" ref={pane} className={dropping ? "dropping" : ""} onDragOver={over} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setDropping(false)} onDrop={drop}>
           <div className="overlay top">

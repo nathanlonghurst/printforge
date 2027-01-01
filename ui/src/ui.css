@@ -205,6 +205,7 @@ ul { list-style: none; }
   #shelf { flex: none; width: 100% !important; height: 46vh !important; }
   #shelf > div { width: 100% !important; border-right: 0; border-bottom: 1px solid var(--border); }
   #shelf:not(:has(#close-shelf)) { height: 94px !important; }
+  #shelf:not(:has(#close-shelf, #add-object)) { height: 51px !important; }
   #shelf[data-state=collapsed] { display: none; }
   #viewer { flex: none; order: 1; height: 56vh; }
   #panel { order: 3; width: auto; overflow: visible; border-left: 0; border-top: 1px solid var(--border); }

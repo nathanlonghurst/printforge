@@ -1,4 +1,4 @@
-// The editor's left sidebar. First the name and "Add object"; then your objects, in
+// The editor's left sidebar. First the name and, in a space, "Add object"; then your objects, in
 // your folders, to drag into the space or add with +.
 import { useRef, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
@@ -10,7 +10,7 @@ import { Back, IconButton } from "./bits.jsx";
 import { DropFolder, PrintTree, SearchBar, dragPrint, matches, useLibrary, useOrder, useOrganize } from "./prints.jsx";
 import { thumbUrl } from "./thumbs.js";
 
-export function AddPanel({ name, back, rename, open, setOpen, onAdd, toast }) {
+export function AddPanel({ name, space, back, rename, open, setOpen, onAdd, toast }) {
   return (
     <Sidebar id="shelf" aria-label="Add objects">
       {open ? <Objects onAdd={onAdd} toast={toast} onClose={() => setOpen(false)} /> : (
@@ -20,7 +20,7 @@ export function AddPanel({ name, back, rename, open, setOpen, onAdd, toast }) {
             <h2 id="model-name" title={name}>{name}</h2>
             {rename && <IconButton id="rename" icon={PencilSimple} label="Rename" onClick={rename} />}
           </div>
-          <Button id="add-object" size="sm" icon={Plus} onClick={() => setOpen(true)}>Add object</Button>
+          {space && <Button id="add-object" size="sm" icon={Plus} onClick={() => setOpen(true)}>Add object</Button>}
         </Sidebar.Header>
       )}
     </Sidebar>
