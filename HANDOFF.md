@@ -163,6 +163,7 @@ check_model path), `check_fit(first, second, at?, offset?, turn?, values?, space
 uv run pytest                          # all tests
 uv run python scripts/e2e_viewer.py    # the page and library, in a real browser
 uv run python scripts/e2e_space.py     # spaces; both can run at the same time
+# add --browser=firefox or --browser=webkit (Safari's engine); GitHub runs both in browsers.yml
 uv run printforge --version
 claude mcp add printforge -- uv --directory ~/Desktop/printforge run printforge   # try it live in Claude Code
 ```

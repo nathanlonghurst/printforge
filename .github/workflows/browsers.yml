@@ -1,0 +1,41 @@
+name: Browsers
+
+# The page clicked through with the Playwright CLI in Firefox and in WebKit,
+# the engine Safari is built on. windows.yml does the same in Chrome.
+
+on: [push, pull_request]
+
+jobs:
+  page:
+    name: ${{ matrix.browser }}
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    # A Mac: the closest to real Safari, and its OpenSCAD can write colors.
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Install OpenSCAD
+        run: brew install --cask openscad@snapshot
+      - name: Install the browser
+        working-directory: scripts
+        run: npx -y "$(python3 -c 'import e2e_common; print(e2e_common.CLI)')" install-browser ${{ matrix.browser }}
+      - run: uv sync
+      - name: Click through the viewer
+        env:
+          SCREENSHOT: viewer.png
+        run: uv run python -u scripts/e2e_viewer.py --browser=${{ matrix.browser }}
+      - name: Put several prints in one space
+        if: success() || failure()
+        env:
+          SCREENSHOT: space.png
+        run: uv run python -u scripts/e2e_space.py --browser=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.browser }}
+          path: "*.png"
+          if-no-files-found: ignore

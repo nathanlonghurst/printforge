@@ -1,7 +1,7 @@
 """Put several prints in one space, like a person, in a real browser, with the
 Playwright CLI. Needs Node and OpenSCAD.
 
-    uv run python scripts/e2e_space.py [--browser=chrome]
+    uv run python scripts/e2e_space.py [--browser=chrome|firefox|webkit]
 """
 
 import time

@@ -1,7 +1,7 @@
 """Use the viewer and the library like a person, in a real browser, with the
 Playwright CLI. Needs Node and OpenSCAD.
 
-    uv run python scripts/e2e_viewer.py [--browser=chrome]
+    uv run python scripts/e2e_viewer.py [--browser=chrome|firefox|webkit]
 """
 
 import io

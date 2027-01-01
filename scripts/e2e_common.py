@@ -26,7 +26,9 @@ class Browser:
     def __enter__(self):
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, failed, *_):
+        if failed:
+            self._screenshot(self._run)
         self._run("close", timeout=30)
 
     def _run(self, *args: str, timeout: float = 60):
@@ -86,5 +88,8 @@ class Browser:
             errors = self("console", "error")
         assert "Errors: 0" in errors, errors
         print("no console errors")
+        self._screenshot(self)
+
+    def _screenshot(self, run) -> None:
         if shot := os.environ.get("SCREENSHOT"):
-            self("screenshot", f"--filename={Path(shot).resolve()}")
+            run("screenshot", f"--filename={Path(shot).resolve()}")
