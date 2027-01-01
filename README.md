@@ -142,7 +142,7 @@ anything else, just ask in your chat. The AI starts from what you saved.
 any other. **Save** keeps your sliders and colors, and writes new print files. The
 3MF has one part per color.
 
-**Several objects in one space.** Click **New space**, or **Add object** while looking at a
+**Several objects in one space.** Click **Add space**, or **Add object** while looking at a
 print, then drag objects into the 3D view or click **+**. A space keeps its own copies, so
 changing them never changes the originals. Drop one onto another to stand it on top or inside. Drag to move, or use the
 arrows and the **Turn** tool. Each print keeps its own sliders and colors on the right.

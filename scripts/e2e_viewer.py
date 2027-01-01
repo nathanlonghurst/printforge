@@ -179,11 +179,20 @@ def main() -> None:
         pw("click", "[data-order=name]")
         assert js("[...document.querySelectorAll('[data-order]')].every((o) => o.ariaChecked === 'false')")
         pw("press", "Escape")
+        # Spaces and Objects open a file list in the sidebar. The pictures stay.
+        titles = "[...document.querySelectorAll('[data-title]')].map((n) => n.textContent)"
         pw("click", "[data-view-link=spaces]")
-        wait_for(f"{cards} === 0 && !!document.getElementById('back')", "the Spaces page")
+        wait_for("!!document.getElementById('side-back')", "the list of spaces")
+        assert js(f"{titles}.length === 0 && {cards} === 2")
+        pw("click", "#side-back")
+        pw("click", "[data-view-link=objects]")
+        wait_for(f"{titles}.join() === 'Coat hook,Demo box'", "the titles of the objects")
+        assert not js("!!document.querySelector('#explorer img')") and js(cards) == 2
+        pw("click", "[data-title=demo-box]")
+        wait_for("location.pathname === '/m/demo-box'", "the object behind its title")
         pw("click", "#back")
         wait_for(f"{cards} === 2", "home again")
-        print("sorting, Spaces and the back arrow work")
+        print("sorting and the file list in the sidebar work")
 
         two = [colormesh.Part("Lid", "#8E1B22", _block(0)), colormesh.Part("Base", "#F2B822", _block(40))]
         upload = tmp / "Two blocks.3mf"

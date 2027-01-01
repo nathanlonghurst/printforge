@@ -2,10 +2,12 @@
 // searching, sorting, and sorting into real folders.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
+import { Collapsible } from "@cloudflare/kumo/components/collapsible";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { Input } from "@cloudflare/kumo/components/input";
 import { InputGroup } from "@cloudflare/kumo/components/input-group";
 import { Select } from "@cloudflare/kumo/components/select";
+import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { DotsThree } from "@phosphor-icons/react/dist/csr/DotsThree";
 import { FunnelSimple } from "@phosphor-icons/react/dist/csr/FunnelSimple";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
@@ -127,6 +129,28 @@ export function FolderMenu({ path, organize, className = "" }) {
       </DropdownMenu.Content>
     </DropdownMenu>
   );
+}
+
+// The real folders, with the prints in them. `flat` leaves the folders out.
+export function PrintTree({ items, folders, flat, organize, row }) {
+  const [closed, setClosed] = useState({});
+  const list = (these) => these.length > 0 && <ul>{these.map(row)}</ul>;
+  const level = (path) => <>{folders.filter((f) => parentOf(f) === path).map(branch)}{list(items.filter((i) => i.folder === path))}</>;
+  const branch = (path) => (
+    <DropFolder key={path} path={path} onPrint={organize.drop} data-shelf-folder={path}>
+      <Collapsible.Root open={!closed[path]} onOpenChange={(now) => setClosed({ ...closed, [path]: !now })}>
+        <div className="shelf-row">
+          <Collapsible.Trigger render={<Button size="sm" variant="ghost" className="fold" />}>
+            <CaretRight size={10} weight="bold" className="caret" /><span>{nameOf(path)}</span>
+            <span className="count">{items.filter((i) => inside(i.folder, path)).length}</span>
+          </Collapsible.Trigger>
+          <FolderMenu path={path} organize={organize} />
+        </div>
+        <Collapsible.Panel className="shelf-inside">{level(path)}</Collapsible.Panel>
+      </Collapsible.Root>
+    </DropFolder>
+  );
+  return flat ? list(items) : level("");
 }
 
 // Everything that changes folders. `dialog` goes somewhere in the page.

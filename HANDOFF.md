@@ -64,6 +64,9 @@ other static rules still apply). A copy is kept, marked as imported.
   - A space has its own copies. Editing them never changes the originals.
   - Taking an object out of a space (trash can, Delete) deletes nothing from the library.
     Copying is Cmd/Ctrl+C and Cmd/Ctrl+V, with no copy button. Each object has a hide button.
+  - Home sidebar: Add space and Add folder on top, then Spaces and Objects. Those two open a
+    file list (folders and titles, no pictures) in the sidebar, with its own back arrow, and
+    leave the pictures on the right alone. There is no Home tab.
   - There is a back arrow everywhere except home. The left sidebar shows only "Add object"
     until it is clicked. Filters are Name and Recent; with neither, folder names in order.
 - **No "Ask for changes" box on the page** (removed 2026-12-31; replaces the "Copy for AI" part
