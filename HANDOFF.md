@@ -67,7 +67,8 @@ other static rules still apply). A copy is kept, marked as imported.
   - Home sidebar: Add space and Add folder on top, then Spaces and Objects. Those two open a
     file list (folders and titles, no pictures) in the sidebar, with its own back arrow, and
     leave the pictures on the right alone. There is no Home tab.
-  - There is a back arrow everywhere except home. The left sidebar shows only "Add object"
+  - The top bar says only PrintForge: no breadcrumbs. The back arrow is in the sidebar, beside
+    the name of what is open. The left sidebar shows only "Add object"
     until it is clicked. Filters are Name and Recent; with neither, folder names in order.
 - **No "Ask for changes" box on the page** (removed 2026-12-31; replaces the "Copy for AI" part
   of decision 4). People type in their chat. The AI reads what they saved with `find_prints`.

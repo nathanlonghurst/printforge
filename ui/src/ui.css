@@ -71,7 +71,8 @@ ul { list-style: none; }
 /* ---- top bar ---- */
 #topbar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 52px; padding: 0 14px; border-bottom: 1px solid var(--border); }
 .mark { flex: none; }
-#crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; }
+#logo { display: flex; align-items: center; gap: 8px; color: inherit; font-size: 14px; font-weight: 600; text-decoration: none; }
+#logo:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
 .topbar-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .flip svg { transform: scaleX(-1); }
 .search-bar { display: flex; align-items: center; gap: 6px; }
@@ -87,7 +88,7 @@ ul { list-style: none; }
 .side-print { width: 100%; color: inherit; font-weight: 400; text-decoration: none; }
 .side-top.open { display: flex; flex-direction: column; align-items: stretch; gap: 10px; height: auto; }
 .side-title { display: flex; align-items: center; gap: 2px; }
-.side-title h2 { flex: 1; font-size: 13px; font-weight: 600; }
+.side-title h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .side-bottom { padding: 12px; border-top: 1px solid var(--border); }
 .shelf-row { display: flex; align-items: center; border-radius: var(--radius); }
 .shelf-row > :first-child { flex: 1; min-width: 0; }
@@ -203,11 +204,9 @@ ul { list-style: none; }
   #home-side [data-sidebar=footer], #shelf [data-sidebar=footer] { width: 100%; }
   #shelf { flex: none; width: 100% !important; height: 46vh !important; }
   #shelf > div { width: 100% !important; border-right: 0; border-bottom: 1px solid var(--border); }
-  #shelf:not(:has(#close-shelf)) { height: 58px !important; }
+  #shelf:not(:has(#close-shelf)) { height: 94px !important; }
   #shelf[data-state=collapsed] { display: none; }
   #viewer { flex: none; order: 1; height: 56vh; }
-  #crumbs nav { margin-inline-end: 0; }
-  #crumbs nav > :first-child > :not([aria-current]) { display: none; }
   #panel { order: 3; width: auto; overflow: visible; border-left: 0; border-top: 1px solid var(--border); }
   .library #topbar { flex-wrap: wrap; padding: 10px 14px; }
   .library .topbar-right, .library .topbar-right .search-bar { width: 100%; margin: 0; }

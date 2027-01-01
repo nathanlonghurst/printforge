@@ -1,7 +1,6 @@
 // The home page: a file list of spaces or objects on the left, pictures of everything on the right.
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@cloudflare/kumo/components/badge";
-import { Breadcrumbs } from "@cloudflare/kumo/components/breadcrumbs";
 import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { Empty } from "@cloudflare/kumo/components/empty";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
@@ -101,8 +100,6 @@ export function Home() {
   const shown = Object.fromEntries(kinds.map((k) => [k, found.filter(isA[k])]));
   const tiles = folders.filter((f) => (words ? nameOf(f).toLowerCase().includes(words.toLowerCase()) : parentOf(f) === here));
   const nothing = loaded && !tiles.length && kinds.every((k) => !shown[k].length);
-  const steps = here ? here.split("/") : [];
-  const trail = steps.map((step, i) => [step, { view, folder: steps.slice(0, i + 1).join("/") }]);
   return (
     <div
       id="app" className={dropping ? "library dropping" : "library"}
@@ -111,22 +108,7 @@ export function Home() {
       onDrop={(e) => { if (isFileDrag(e)) { e.preventDefault(); setDropping(false); bringIn([...e.dataTransfer.files]); } }}
     >
       <header id="topbar">
-        {here && <Back onClick={() => go({ view, folder: parentOf(here) })} />}
-        <Logo />
-        <nav id="crumbs" onClick={(event) => { // Breadcrumbs.Link only takes an address
-          const to = event.target.closest("a") && !event.metaKey && !event.ctrlKey && !event.shiftKey && new URL(event.target.closest("a").href).searchParams;
-          if (!to) return;
-          event.preventDefault();
-          go({ view: to.get("view") || "", folder: to.get("folder") || "" });
-        }}>
-          <Breadcrumbs size="sm">
-            {!here ? <Breadcrumbs.Current>PrintForge</Breadcrumbs.Current> : <Breadcrumbs.Link href={url({ view })}>PrintForge</Breadcrumbs.Link>}
-            {trail.map(([name, to], i) => [
-              <Breadcrumbs.Separator key={`${i}/`} />,
-              i === trail.length - 1 ? <Breadcrumbs.Current key={i}>{name}</Breadcrumbs.Current> : <Breadcrumbs.Link key={i} href={url(to)}>{name}</Breadcrumbs.Link>,
-            ])}
-          </Breadcrumbs>
-        </nav>
+        <Logo href={url({})} />
         <div className="topbar-right">
           <SearchBar id="search" inputRef={search} query={query} setQuery={setQuery} order={order} setOrder={setOrder} />
         </div>
@@ -150,6 +132,12 @@ export function Home() {
             </Sidebar.Content>
           ) : (
             <Sidebar.Content>
+              {here && (
+                <div className="side-title">
+                  <Back onClick={() => go({ view, folder: parentOf(here) })} />
+                  <h2>{nameOf(here)}</h2>
+                </div>
+              )}
               <Sidebar.Menu>
                 {[["spaces", Stack], ["objects", Cube]].map(([key, Picture]) => (
                   <Sidebar.MenuButton key={key} icon={Picture} data-view-link={key} {...link({ view: key, folder: here })}>
@@ -209,8 +197,8 @@ export function Home() {
   );
 }
 
-const Title = ({ item }) => (
-  <li><LinkButton size="sm" variant="ghost" className="fold side-print" data-title={item.slug} title={item.name} href={pageUrl(`/m/${item.slug}`)} {...dragPrint(item)}><span>{item.name}</span></LinkButton></li>
+const Title = ({ item }) => ( // `from` brings the back arrow to this list again
+  <li><LinkButton size="sm" variant="ghost" className="fold side-print" data-title={item.slug} title={item.name} href={pageUrl(`/m/${item.slug}`, `&from=${item.kind === "space" ? "spaces" : "objects"}`)} {...dragPrint(item)}><span>{item.name}</span></LinkButton></li>
 );
 
 function Card({ item, where, organize }) {

@@ -190,8 +190,9 @@ def main() -> None:
         assert not js("!!document.querySelector('#explorer img')") and js(cards) == 2
         pw("click", "[data-title=demo-box]")
         wait_for("location.pathname === '/m/demo-box'", "the object behind its title")
-        pw("click", "#back")
-        wait_for(f"{cards} === 2", "home again")
+        assert js("document.getElementById('logo').parentElement.textContent").startswith("PrintForge") and js("document.getElementById('model-name').textContent") == "Demo box"
+        pw("click", "#shelf #back")
+        wait_for(f"{cards} === 2 && {titles}.length === 2", "the same list again")
         print("sorting and the file list in the sidebar work")
 
         two = [colormesh.Part("Lid", "#8E1B22", _block(0)), colormesh.Part("Base", "#F2B822", _block(40))]

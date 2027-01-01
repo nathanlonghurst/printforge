@@ -1,20 +1,25 @@
-// The editor's left sidebar. First just "Add object"; then your objects, in
+// The editor's left sidebar. First the name and "Add object"; then your objects, in
 // your folders, to drag into the space or add with +.
 import { useRef, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Sidebar } from "@cloudflare/kumo/components/sidebar";
 import { FolderPlus } from "@phosphor-icons/react/dist/csr/FolderPlus";
+import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
-import { X } from "@phosphor-icons/react/dist/csr/X";
-import { IconButton } from "./bits.jsx";
+import { Back, IconButton } from "./bits.jsx";
 import { DropFolder, PrintTree, SearchBar, dragPrint, matches, useLibrary, useOrder, useOrganize } from "./prints.jsx";
 import { thumbUrl } from "./thumbs.js";
 
-export function AddPanel({ open, setOpen, onAdd, toast }) {
+export function AddPanel({ name, back, rename, open, setOpen, onAdd, toast }) {
   return (
     <Sidebar id="shelf" aria-label="Add objects">
       {open ? <Objects onAdd={onAdd} toast={toast} onClose={() => setOpen(false)} /> : (
-        <Sidebar.Header className="side-top">
+        <Sidebar.Header className="side-top open">
+          <div className="side-title">
+            <Back onClick={back} />
+            <h2 id="model-name" title={name}>{name}</h2>
+            {rename && <IconButton id="rename" icon={PencilSimple} label="Rename" onClick={rename} />}
+          </div>
           <Button id="add-object" size="sm" icon={Plus} onClick={() => setOpen(true)}>Add object</Button>
         </Sidebar.Header>
       )}
@@ -36,9 +41,9 @@ function Objects({ onAdd, toast, onClose }) {
     <>
       <Sidebar.Header className="side-top open">
         <div className="side-title">
+          <Back id="close-shelf" label="Back" onClick={onClose} />
           <h2>Add object</h2>
           <IconButton id="new-folder" icon={FolderPlus} label="New folder" onClick={() => organize.ask({ kind: "new", folder: "" })} />
-          <IconButton id="close-shelf" icon={X} label="Close" onClick={onClose} />
         </div>
         <SearchBar id="shelf-search" query={query} setQuery={setQuery} order={order} setOrder={setOrder} />
       </Sidebar.Header>

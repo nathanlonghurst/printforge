@@ -7,12 +7,15 @@ import { useKumoToastManager } from "@cloudflare/kumo/components/toast";
 import { Tooltip } from "@cloudflare/kumo/components/tooltip";
 import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 
-export const Logo = () => (
+export const Logo = ({ href }) => (
+  <a id="logo" href={href}>
   <svg className="mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
     <rect x="3" y="14" width="18" height="6" rx="1.5" fill="currentColor" />
     <rect x="6" y="9" width="12" height="4" rx="1.2" fill="currentColor" opacity="0.6" />
     <rect x="9" y="4" width="6" height="4" rx="1" fill="currentColor" opacity="0.3" />
   </svg>
+  PrintForge
+  </a>
 );
 
 // A square icon button whose name shows when you point at it.

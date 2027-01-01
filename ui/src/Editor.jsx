@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@cloudflare/kumo/components/badge";
 import { Banner } from "@cloudflare/kumo/components/banner";
-import { Breadcrumbs } from "@cloudflare/kumo/components/breadcrumbs";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Collapsible } from "@cloudflare/kumo/components/collapsible";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
@@ -18,12 +17,11 @@ import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { DownloadSimple } from "@phosphor-icons/react/dist/csr/DownloadSimple";
 import { Eye } from "@phosphor-icons/react/dist/csr/Eye";
 import { EyeSlash } from "@phosphor-icons/react/dist/csr/EyeSlash";
-import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { SidebarSimple } from "@phosphor-icons/react/dist/csr/SidebarSimple";
 import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { AddPanel } from "./AddPanel.jsx";
 import { DRAG_TYPE, api, importFile, isFileDrag, pageUrl, post, sizeText, spaceCall, token } from "./api.js";
-import { Back, IconButton, Logo, NameDialog, useToast } from "./bits.jsx";
+import { IconButton, Logo, NameDialog, useToast } from "./bits.jsx";
 import { cssVar, unpack } from "./mesh.js";
 import { Draft, Settings, readNumber, useDark } from "./Settings.jsx";
 import { Stage } from "./Stage.js";
@@ -36,6 +34,7 @@ const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringi
 const payload = (o) => ({ slug: o.slug, values: changedValues(o, o.defaults), colors: o.colors, ...(o.item ? { item: o.item } : {}), ...pick(o, PLACE) });
 const changedValues = (o, base) => Object.fromEntries(Object.entries(o.values).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(base[k])));
 const CLIP = "printforge-copied";
+const cameFrom = new URLSearchParams(window.location.search).get("from"); // the list on the home page, to go back to
 
 export function Editor({ slug }) {
   const [objects, setObjects] = useState([]);
@@ -50,7 +49,7 @@ export function Editor({ slug }) {
   const [renaming, setRenaming] = useState(false);
   const [size, setSize] = useState(null);
   const [problem, setProblem] = useState("");
-  const [left, setLeft] = useState(window.innerWidth > 760);
+  const [left, setLeft] = useState(true);
   const [right, setRight] = useState(true);
   const [dropping, setDropping] = useState(false);
   const toast = useToast();
@@ -484,25 +483,12 @@ export function Editor({ slug }) {
 
   const fallback = useMemo(() => cssVar("--model", "#8fb4ff").toUpperCase(), [dark]);
   const imported = only?.kind === "imported";
-  const home = pageUrl("/", opened.folder ? `&folder=${encodeURIComponent(opened.folder)}` : "");
+  const home = pageUrl("/", (cameFrom ? `&view=${cameFrom}` : "") + (opened.folder ? `&folder=${encodeURIComponent(opened.folder)}` : ""));
   const problems = objects.filter((o) => o.problems);
   return (
     <div id="app">
       <header id="topbar">
-        <Back onClick={() => { window.location.href = home; }} />
-        <Logo />
-        <nav id="crumbs" aria-label="Where you are">
-          <Breadcrumbs size="sm">
-            <Breadcrumbs.Link href={pageUrl("/")}>PrintForge</Breadcrumbs.Link>
-            {opened.name && [
-              <Breadcrumbs.Separator key="1" />,
-              <Breadcrumbs.Link key="2" href={pageUrl("/", `&view=${isSpace ? "spaces" : "objects"}`)}>{isSpace ? "Spaces" : "Objects"}</Breadcrumbs.Link>,
-              <Breadcrumbs.Separator key="3" />,
-              <Breadcrumbs.Current key="4">{opened.name}</Breadcrumbs.Current>,
-            ]}
-          </Breadcrumbs>
-          {isSpace && <IconButton id="rename" icon={PencilSimple} label="Rename" disabled={saving} onClick={() => setRenaming(true)} />}
-        </nav>
+        <Logo href={pageUrl("/")} />
         <div className="topbar-right">
           {dirty && ready && <Button id="save-btn" size="sm" variant="primary" loading={saving} onClick={save}>Save</Button>}
           <DropdownMenu>
@@ -520,7 +506,7 @@ export function Editor({ slug }) {
       </header>
 
       <Sidebar.Provider contained open={left} collapsible="offcanvas" mobileBreakpoint={1} className="layout">
-        <AddPanel open={adding} setOpen={setAdding} onAdd={(which) => addHere(which, "beside")} toast={toast} />
+        <AddPanel name={opened.name} back={() => { window.location.href = home; }} rename={isSpace && !saving ? () => setRenaming(true) : null} open={adding} setOpen={setAdding} onAdd={(which) => addHere(which, "beside")} toast={toast} />
 
         <main id="viewer" ref={pane} className={dropping ? "dropping" : ""} onDragOver={over} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setDropping(false)} onDrop={drop}>
           <div className="overlay top">
