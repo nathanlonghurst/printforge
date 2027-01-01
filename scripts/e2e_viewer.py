@@ -112,17 +112,6 @@ def main() -> None:
         for view in ("front", "side", "top", "iso"):
             pw("click", f"[data-view={view}]")
 
-        pw("fill", "#feedback-note", "Make it 10 mm taller")
-        pw("click", "#feedback-btn")
-        status = wait_for("document.getElementById('feedback-status')?.textContent", "the copy status")
-        assert status.startswith("Copied."), status
-        pw("click", "#feedback-note")
-        pw("press", "ControlOrMeta+a")
-        pw("press", "ControlOrMeta+v")
-        pasted = js("document.getElementById('feedback-note').value")
-        assert "Make it 10 mm taller" in pasted and "the plain color" not in pasted, pasted
-        print("copied and pasted:", pasted.splitlines()[0])
-
         files = {fmt: pw.export(fmt).stat().st_size for fmt in ("scad", "stl", "3mf")}
         print("downloaded:", files)
 

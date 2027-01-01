@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Collapsible } from "@cloudflare/kumo/components/collapsible";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
-import { Input, InputArea } from "@cloudflare/kumo/components/input";
+import { Input } from "@cloudflare/kumo/components/input";
 import { Select } from "@cloudflare/kumo/components/select";
 import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { ArrowsOutCardinal } from "@phosphor-icons/react/dist/csr/ArrowsOutCardinal";
@@ -27,7 +27,6 @@ const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringi
 const payload = (o) => ({ slug: o.slug, values: changedValues(o, o.defaults), colors: o.colors, ...(o.item ? { item: o.item } : {}), ...pick(o, PLACE) });
 const changedValues = (o, base) => Object.fromEntries(Object.entries(o.values).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(base[k])));
 const isTurned = (o) => Boolean(o.rx || o.ry || o.rz);
-const show = (v) => (Array.isArray(v) ? `[${v.join(", ")}]` : typeof v === "string" ? `"${v}"` : String(v));
 
 export function Editor({ slug }) {
   const [objects, setObjects] = useState([]);
@@ -471,7 +470,6 @@ export function Editor({ slug }) {
                 </Collapsible.Panel>
               </Collapsible.Root>
             ))}
-            <Ask objects={objects} name={isSpace && !opened.space ? "" : opened.name} isSpace={isSpace} />
           </aside>
         )}
       </div>
@@ -526,47 +524,5 @@ function NameSpace({ onClose, save }) {
     <FormDialog title="Save this space" ok="Save" onClose={onClose} submit={() => { if (!name.trim()) throw new Error("Give it a name."); return save(name.trim()); }}>
       <Input id="dialog-name" aria-label="Name" placeholder="Desk set" maxLength={60} autoFocus autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
     </FormDialog>
-  );
-}
-
-// The message the user pastes into their chat. It carries everything the AI
-// needs (their note and all they changed), so the AI can act on it at once.
-function message(objects, name, isSpace, note) {
-  const lines = [`PrintForge - changes for ${name ? `"${name}"` : "a new space (not saved yet)"}:`, note.trim() || "(No note - just apply my settings.)", ""];
-  if (isSpace) lines.push("Prints in this space (mm and degrees, as in OpenSCAD's translate and rotate):");
-  for (const o of objects) {
-    const labels = Object.fromEntries(o.parameters.map((p) => [p.name, p.label || p.name]));
-    const changed = Object.entries(changedValues(o, o.defaults));
-    const colors = Object.entries(o.colors);
-    if (isSpace) lines.push(`"${o.name}"${o.item ? ` (only ${o.item})` : ""}: position [${o.x}, ${o.y}, ${o.z}]${isTurned(o) ? `, rotation [${o.rx}, ${o.ry}, ${o.rz}]` : ""}`);
-    if (changed.length) lines.push("Slider settings I changed:", ...changed.map(([k, v]) => `- ${labels[k]} (${k}): ${show(v)}`));
-    else if (!isSpace) lines.push("Slider settings: unchanged.");
-    if (colors.length) lines.push("Colors I picked:", ...colors.map(([from, to]) => `- ${from || "the plain color"} is now ${to}`));
-  }
-  return lines.join("\n");
-}
-
-function Ask({ objects, name, isSpace }) {
-  const [note, setNote] = useState("");
-  const [status, setStatus] = useState(null);
-  const copy = async () => {
-    const text = message(objects, name, isSpace, note);
-    const paste = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘V" : "Ctrl+V";
-    try {
-      await navigator.clipboard.writeText(text);
-      setStatus({ text: `Copied. Now paste it into your chat (${paste}) and press Enter.` });
-    } catch {
-      setStatus({ text: "Couldn't copy by itself. Copy the text below and paste it into your chat.", message: text });
-    }
-  };
-  return (
-    <section className="card ask">
-      <h2>Ask for changes</h2>
-      <p className="muted">Write what to change, copy it, and paste it into your chat. Your settings come along.</p>
-      <InputArea id="feedback-note" aria-label="What to change" rows={3} placeholder="e.g. Make it 10 mm taller and remove the holes" value={note} onChange={(e) => setNote(e.target.value)} />
-      <Button id="feedback-btn" variant="primary" disabled={!objects.length} onClick={copy}>Copy for AI</Button>
-      {status && <p id="feedback-status" role="status" className="muted">{status.text}</p>}
-      {status?.message && <InputArea aria-label="Message to copy" readOnly rows={6} value={status.message} onFocus={(e) => e.target.select()} />}
-    </section>
   );
 }

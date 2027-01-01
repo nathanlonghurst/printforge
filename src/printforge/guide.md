@@ -66,13 +66,11 @@ version rather than asking more, unless a must-fit measurement is still missing.
    `["iso", "front", "top"]` when a feature could hide behind the default view.
    If something doesn't match, fix it and check again; don't hand the user a
    model you can see is wrong.
-5. **`open_viewer`** and tell the user what to try. To ask for changes they
-   write a note, click "Copy for AI" and paste it into the chat. The pasted
-   message starts with `PrintForge - changes for "<name>"` and contains their
-   note and every slider and color they changed. Act on it right away: put their
-   values in as the new defaults, `check_model`, look again, then `open_viewer`
-   so their page updates. They can also save changes on the page themselves, so if
-   time has passed, get the current boxes with `find_prints(name=...)` first.
+5. **`open_viewer`** and tell the user what to try: sliders, colors, and **Save** to
+   keep what they set. For anything else they just type it in the chat.
+   Before you change a model they have had open, get the current boxes with
+   `find_prints(name=...)`: what they saved on the page is in there, and you would undo it
+   otherwise. Then change it, look again, and `open_viewer` so their page updates.
    `open_viewer` saves the .scad, .stl and .3mf files too.
 6. **Parts that go together: `check_fit`** before they print. Put the second part where it
    goes in real life: a part saved upside down or lying flat for printing needs a `turn`
@@ -147,7 +145,7 @@ body_color = "#0A2989"; // color
   clearances and `$fn` go at the top of `code`, where they are hidden.
 - Every parameter must be used in `code`. A slider that does nothing is rejected.
 
-When the user sends slider values from the viewer, pass them as `values` to
+When the user tells you slider values they like, pass them as `values` to
 `check_model` to try them, or to `export_model` to save them as the new defaults.
 
 ## Colors

@@ -25,7 +25,7 @@ Workflow:
 3. Write the model in two boxes and call check_model: `parameters` holds the sliders, text boxes and color pickers people may change; `code` holds the modules and the calls that draw it. PrintForge puts them in the layout OpenSCAD and MakerWorld expect (get_template shows it). Fix every problem it reports and check again until ok is true. A model that passes is saved to the user's library under its name.
    For a small change to a saved model, edit_model replaces just those lines. Read the hints too: "Needs support" and "runs off" are things the user would only notice after printing.
 4. check_model also returns pictures: look at them and check every requirement the user gave (how many, which way round, what attaches where, rough proportions) before you show it to them. Building is not the same as being right. Ask for extra views (front, side, top...) when a feature could hide behind the default view.
-5. Call open_viewer with the name. It shows the model in the user's browser and saves its .scad, .stl and .3mf files. Tell them: try the sliders and colors, write what to change, click "Copy for AI" and paste it into this chat. The pasted message contains their note and everything they changed. Act on it directly: get the current boxes with find_prints(name=...) if you don't have them, put their values in as the new defaults, check_model, look again, and open_viewer again.
+5. Call open_viewer with the name. It shows the model in the user's browser and saves its .scad, .stl and .3mf files. Tell them: try the sliders and colors, click Save to keep them, and type any other change here in the chat. Before you change a model they have had open, call find_prints(name=...) for the current boxes, because it has what they saved on the page. Then change it, look again, and call open_viewer again.
 6. When parts must go together, place them with check_fit before the user prints them. It says if they collide and how big the gap is each way.
 7. Call arrange_prints to put several saved prints together in one space, and organize_prints to sort them into folders, when the user asks for that.
 8. Call export_model when they want the files somewhere else, in other formats, or with other values.
@@ -486,8 +486,8 @@ async def open_viewer(name: str = "") -> dict:
     """Show a saved print in the user's browser, and save its print files.
 
     The page shows the model in 3D, with a slider, text box or color picker for each
-    parameter. The user can save their settings, download files, or write what to change,
-    click "Copy for AI" and paste the message into the chat; act on it directly.
+    parameter. The user can save their settings and download files there. They ask for
+    other changes in the chat; find_prints(name=...) has what they saved on the page.
 
     Args:
         name: a print check_model saved, or a file the user imported. Leave it out to
@@ -510,7 +510,7 @@ async def open_viewer(name: str = "") -> dict:
             out["files_not_saved"] = str(exc)
     out["tell_the_user"] = (
         "It's open in your browser. Turn it around and try the sliders and colors. "
-        "To ask for changes, write them in the box, click \"Copy for AI\" and paste it here."
+        "Click Save to keep what you set. To change anything else, just tell me here."
     )
     return out
 
@@ -527,8 +527,8 @@ async def export_model(
 
     Args:
         name: the model's name, as given to check_model.
-        values: parameter values to bake in as the new defaults (e.g. the ones the user
-            pasted). This saves a new version.
+        values: parameter values to bake in as the new defaults (e.g. ones the user
+            asked for). This saves a new version.
         formats: any of "scad", "stl", "3mf", "png". Default ["scad", "stl", "3mf"].
         folder: where to save. Default ~/PrintForge/<name>/exports.
 

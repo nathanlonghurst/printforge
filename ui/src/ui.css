@@ -146,9 +146,6 @@ ul { list-style: none; }
 .triple { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .triple label { display: flex; align-items: center; gap: 5px; color: var(--text-2); font-size: 12px; }
 .object-body > .reset { margin-left: 8px; padding: 0 6px; }
-.ask { display: flex; flex-direction: column; gap: 10px; padding: 14px; font-size: 13px; }
-.ask h2 { font-size: 13px; font-weight: 600; }
-.ask button { justify-content: center; }
 
 /* ---- library page ---- */
 .library .topbar-right input[type="search"] { width: 200px; }

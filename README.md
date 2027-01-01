@@ -135,9 +135,8 @@ need support, text that runs off its part, and fonts that aren't installed on yo
 `open_viewer` starts a small local web server on `127.0.0.1` (a free port,
 chosen automatically) and opens your browser to a page showing the model in
 3D. Drag to rotate, move any Customizer sliders to rebuild the model through
-your installed OpenSCAD, write what to change, and click "Copy for AI". Paste
-it into your chat: the message carries your note and every slider you moved,
-so the AI acts on it straight away.
+your installed OpenSCAD, and click **Save** to keep your settings. To change
+anything else, just ask in your chat. The AI starts from what you saved.
 
 **Colors.** Pick a color for each part of the model, from common filament colors or
 any other. **Save** keeps your sliders and colors, and writes new print files. The

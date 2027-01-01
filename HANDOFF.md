@@ -59,6 +59,8 @@ other static rules still apply). A copy is kept, marked as imported.
   components aren't on npm, so the page uses Cloudflare's Kumo, with Geist fonts.
 - **Spaces:** several prints in one view, dragged in from the left sidebar, exported as one
   file that OpenSCAD puts together.
+- **No "Ask for changes" box on the page** (removed 2026-12-31; replaces the "Copy for AI" part
+  of decision 4). People type in their chat. The AI reads what they saved with `find_prints`.
 - **New or changed AI tools need the owner's OK first.**
 
 ## Layout
