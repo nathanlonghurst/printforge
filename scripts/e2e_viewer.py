@@ -188,6 +188,27 @@ def main() -> None:
         pw("click", "[data-view-link=objects]")
         wait_for(f"{titles}.join() === 'Coat hook,Demo box'", "the titles of the objects")
         assert not js("!!document.querySelector('#explorer img')") and js(cards) == 2
+
+        assert js("document.getElementById('open-trash').getBoundingClientRect().right < document.getElementById('home-side').getBoundingClientRect().right"), "the trash can must be in view"
+        # Deleting from the sidebar, and putting it back from the trash.
+        pw("click", "[aria-label='Delete Coat hook']")
+        wait_for(f"{titles}.join() === 'Demo box' && {cards} === 1", "the trash can beside a name")
+        pw("click", "#open-trash")
+        wait_for("document.querySelectorAll('[data-trashed]').length === 1", "the trash to list it")
+        pw("click", ".put-back")
+        wait_for(f"{cards} === 2 && !document.querySelector('[data-trashed]')", "it to come back")
+        pw("drag", "[data-slug=coat-hook] .print-link", "#open-trash")
+        wait_for(f"{cards} === 1", "dragging onto the trash")
+        pw("click", ".put-back")
+        wait_for(f"{cards} === 2", "it to come back again")
+        pw("click", "[data-slug=coat-hook] .print-link")
+        pw("click", "#trash-this")
+        wait_for(f"location.pathname === '/' && {cards} === 1 && !location.search.includes('trashed')", "deleting an open object to lead home")
+        pw("click", "#undo")
+        wait_for(f"{cards} === 2", "undo after deleting an open object")
+        pw("click", "[data-view-link=objects]")
+        wait_for(f"{titles}.length === 2", "the objects again")
+        print("deleting from the sidebar and the trash work")
         pw("click", "[data-title=demo-box]")
         wait_for("location.pathname === '/m/demo-box'", "the object behind its title")
         assert js("document.getElementById('logo').parentElement.textContent").startswith("PrintForge") and js("document.getElementById('model-name').textContent") == "Demo box"

@@ -17,7 +17,7 @@ import { Back, IconButton, Logo, useToast } from "./bits.jsx";
 import { DropFolder, FolderMenu, PrintTree, SearchBar, dragPrint, inside, matches, nameOf, parentOf, useLibrary, useOrder, useOrganize } from "./prints.jsx";
 import { thumbUrl } from "./thumbs.js";
 
-const VIEWS = { spaces: "Spaces", objects: "Objects" };
+const VIEWS = { spaces: "Spaces", objects: "Objects", trash: "Trash" };
 const isA = { spaces: (i) => i.kind === "space", objects: (i) => i.kind !== "space" };
 const url = ({ view, folder }) => pageUrl("/", `${view ? `&view=${view}` : ""}${folder ? `&folder=${encodeURIComponent(folder)}` : ""}`);
 const place = () => {
@@ -32,7 +32,7 @@ function when(seconds) {
 }
 
 export function Home() {
-  const [{ items, folders, home, loaded, error }, load] = useLibrary();
+  const [{ items, folders, trashed, home, loaded, error }, load] = useLibrary();
   const [at, setAt] = useState(place);
   const [query, setQuery] = useState("");
   const [order, setOrder, sorted] = useOrder();
@@ -78,6 +78,14 @@ export function Home() {
     if (loaded && here && !folders.includes(here)) setAt({ view, folder: parentOf(here) });
   }, [folders, here, loaded, view]);
 
+  useEffect(() => { // something was deleted on its own page: say so here, where it can be undone
+    const query = new URLSearchParams(window.location.search);
+    const one = trashed?.find((t) => t.id === query.get("trashed"));
+    if (!one) return;
+    window.history.replaceState(null, "", url(at));
+    toast(`Moved “${one.name}” to the trash.`, { undo: () => organize.putBack(one) });
+  }, [trashed]);
+
   const newSpace = async () => {
     setMaking(true);
     try {
@@ -95,7 +103,7 @@ export function Home() {
 
   const words = query.trim();
   const kinds = ["spaces", "objects"];
-  const listed = view ? sorted(items.filter((i) => isA[view](i) && (!words || matches(i, words)))) : [];
+  const listed = isA[view] ? sorted(items.filter((i) => isA[view](i) && (!words || matches(i, words)))) : [];
   const found = sorted(items.filter((i) => (words ? matches(i, words) : i.folder === here)));
   const shown = Object.fromEntries(kinds.map((k) => [k, found.filter(isA[k])]));
   const tiles = folders.filter((f) => (words ? nameOf(f).toLowerCase().includes(words.toLowerCase()) : parentOf(f) === here));
@@ -125,10 +133,20 @@ export function Home() {
                 <Back id="side-back" label="Back to Spaces and Objects" onClick={() => go({ view: "", folder: here })} />
                 <h2>{VIEWS[view]}</h2>
               </div>
-              <DropFolder path="" onPrint={organize.drop} className="shelf-all" id="explorer">
-                <PrintTree items={listed} folders={folders} flat={Boolean(words)} organize={organize} row={(i) => <Title key={i.slug} item={i} />} />
+              {view === "trash" ? (
+                <ul id="trash-list">
+                  {trashed?.map((one) => (
+                    <li key={one.id} className="side-row" data-trashed={one.id}>
+                      <span className="shelf-name" title={one.name}>{one.name}</span>
+                      <Button size="sm" variant="ghost" className="put-back" onClick={() => organize.putBack(one)}>Put back</Button>
+                    </li>
+                  ))}
+                  {loaded && !trashed?.length && <li className="muted">The trash is empty.</li>}
+                </ul>
+              ) : <DropFolder path="" onPrint={organize.drop} className="shelf-all" id="explorer">
+                <PrintTree items={listed} folders={folders} flat={Boolean(words)} organize={organize} row={(i) => <Title key={i.slug} item={i} organize={organize} />} />
                 {loaded && !listed.length && <p className="muted">{words ? "Nothing matches." : `No ${view} yet.`}</p>}
-              </DropFolder>
+              </DropFolder>}
             </Sidebar.Content>
           ) : (
             <Sidebar.Content>
@@ -149,6 +167,11 @@ export function Home() {
           )}
           <Sidebar.Footer className="side-bottom">
             <Button id="import-btn" size="sm" title="Add a 3MF, STL or SCAD file. You can also drop it on this page." onClick={() => file.current.click()}>Import a file</Button>
+            {trashed && (
+              <DropFolder path="" onPrint={(slug) => organize.trash(items.find((i) => i.slug === slug))}>
+                <IconButton id="open-trash" icon={Trash} label="Trash" tip="Trash. Drag something here to delete it." aria-pressed={view === "trash"} onClick={() => go({ view: view === "trash" ? "" : "trash", folder: here })} />
+              </DropFolder>
+            )}
             <input ref={file} type="file" accept=".3mf,.stl,.scad" multiple hidden onChange={(e) => { bringIn([...e.target.files]); e.target.value = ""; }} />
           </Sidebar.Footer>
         </Sidebar>
@@ -197,8 +220,8 @@ export function Home() {
   );
 }
 
-const Title = ({ item }) => ( // `from` brings the back arrow to this list again
-  <li><LinkButton size="sm" variant="ghost" className="fold side-print" data-title={item.slug} title={item.name} href={pageUrl(`/m/${item.slug}`, `&from=${item.kind === "space" ? "spaces" : "objects"}`)} {...dragPrint(item)}><span>{item.name}</span></LinkButton></li>
+const Title = ({ item, organize }) => ( // `from` brings the back arrow to this list again
+  <li className="side-row"><LinkButton size="sm" variant="ghost" className="fold side-print" data-title={item.slug} title={item.name} href={pageUrl(`/m/${item.slug}`, `&from=${item.kind === "space" ? "spaces" : "objects"}`)} {...dragPrint(item)}><span>{item.name}</span></LinkButton><IconButton size="xs" icon={Trash} className="side-trash" tip="Move to trash" label={`Delete ${item.name}`} onClick={() => organize.trash(item)} /></li>
 );
 
 function Card({ item, where, organize }) {

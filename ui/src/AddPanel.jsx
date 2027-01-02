@@ -6,11 +6,12 @@ import { Sidebar } from "@cloudflare/kumo/components/sidebar";
 import { FolderPlus } from "@phosphor-icons/react/dist/csr/FolderPlus";
 import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
+import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { Back, IconButton } from "./bits.jsx";
 import { DropFolder, PrintTree, SearchBar, dragPrint, matches, useLibrary, useOrder, useOrganize } from "./prints.jsx";
 import { thumbUrl } from "./thumbs.js";
 
-export function AddPanel({ name, space, back, rename, open, setOpen, onAdd, toast }) {
+export function AddPanel({ name, space, back, rename, trash, open, setOpen, onAdd, toast }) {
   return (
     <Sidebar id="shelf" aria-label="Add objects">
       {open ? <Objects onAdd={onAdd} toast={toast} onClose={() => setOpen(false)} /> : (
@@ -19,6 +20,7 @@ export function AddPanel({ name, space, back, rename, open, setOpen, onAdd, toas
             <Back onClick={back} />
             <h2 id="model-name" title={name}>{name}</h2>
             {rename && <IconButton id="rename" icon={PencilSimple} label="Rename" onClick={rename} />}
+            {name && <IconButton id="trash-this" icon={Trash} label={space ? "Delete this space" : "Delete this object"} onClick={trash} />}
           </div>
           {space && <Button id="add-object" size="sm" icon={Plus} onClick={() => setOpen(true)}>Add object</Button>}
         </Sidebar.Header>

@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 
 import pytest
 
@@ -48,6 +49,17 @@ def test_trash_and_restore(site):
 @pytest.mark.parametrize("bad", ["../../etc", "..", "hook", "hook.1/../.."])
 def test_restore_refuses_odd_ids(bad):
     assert library.restore(bad) is None
+
+
+def test_the_trash_lists_what_can_be_put_back():
+    first, second = workspace.save_model("Cube", "cube(5);"), workspace.save_model("Big hook", "cube(6);")
+    assert library.trashed() == []
+    one = library.trash(first)
+    time.sleep(0.005)
+    two = library.trash(second)
+    assert [(t["id"], t["name"]) for t in library.trashed()] == [(two, "Big hook"), (one, "Cube")]
+    library.restore(two)
+    assert [t["name"] for t in library.trashed()] == ["Cube"]
 
 
 def test_trash_needs_the_token(site):

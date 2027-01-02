@@ -173,11 +173,12 @@ export function useOrganize({ items, folders, load, toast, onFolder }) {
     onFolder?.(path, up);
     toast(`Removed the folder “${nameOf(path)}”. Anything inside moved to ${nameOf(up)}.`);
   })());
+  const putBack = ({ id, name }) => said(post(`/api/trash/${id}/restore`, {}).then(() => toast(`Put “${name}” back.`))).then(load);
   const trash = (item) => said((async () => {
     const { trash_id: id } = await (await post(`/api/m/${item.slug}/trash`, {})).json();
     await load();
     toast(`Moved “${item.name}” to the trash.`, {
-      undo: () => said(post(`/api/trash/${id}/restore`, {}).then(() => toast(`Put “${item.name}” back.`))).then(load),
+      undo: () => putBack({ id, name: item.name }),
     });
   })());
   const bringIn = async (files, folder) => {
@@ -216,7 +217,7 @@ export function useOrganize({ items, folders, load, toast, onFolder }) {
     );
   }
   const drop = (slug, path) => said(move(items.find((i) => i.slug === slug), path));
-  return { ask, move, drop, removeFolder, trash, bringIn, dialog };
+  return { ask, move, drop, removeFolder, trash, putBack, bringIn, dialog };
 }
 
 const NEW = "\n"; // no folder can have this name

@@ -157,6 +157,21 @@ def trash(slug: str) -> str | None:
     return trash_id
 
 
+def trashed() -> list[dict]:
+    """What is in the trash, newest first."""
+    found = []
+    for path in _trash().iterdir():
+        slug, _, stamp = path.name.rpartition(".")
+        if not slug or not stamp.isdigit() or not path.is_dir():
+            continue
+        try:
+            name = json.loads((path / "meta.json").read_text(encoding="utf8")).get("name") or slug
+        except (OSError, ValueError):
+            name = slug
+        found.append({"id": path.name, "name": name, "deleted": int(stamp) / 1000})
+    return sorted(found, key=lambda one: one["deleted"], reverse=True)
+
+
 def restore(trash_id: str) -> str | None:
     """Put a model back. None if it is gone or its name is taken again."""
     if not re.fullmatch(r"[a-z0-9-]+\.\d+", trash_id):

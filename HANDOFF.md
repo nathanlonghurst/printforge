@@ -67,6 +67,9 @@ other static rules still apply). A copy is kept, marked as imported.
   - Home sidebar: Add space and Add folder on top, then Spaces and Objects. Those two open a
     file list (folders and titles, no pictures) in the sidebar, with its own back arrow, and
     leave the pictures on the right alone. There is no Home tab.
+  - Deleting: a trash can beside each name in the sidebar, and beside the name of what is open.
+    The trash can at the bottom of the home sidebar lists what was deleted, with "Put back";
+    dragging a print onto it deletes it. Nothing on the page empties the trash.
   - The top bar says only PrintForge: no breadcrumbs. The back arrow is in the sidebar, beside
     the name of what is open. In a space the sidebar also has "Add object" (not for an
     object by itself: owner, 2027-01-01), which opens the list of objects.

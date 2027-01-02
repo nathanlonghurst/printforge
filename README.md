@@ -154,7 +154,9 @@ Windows) copies it. **Save** keeps the arrangement, and **Export** writes it all
 **Your library.** The home page shows your spaces and objects, with search and sorting.
 Drop a 3MF, STL or SCAD file on it to view it in color. Make folders and drag prints
 into them: they are real folders in `~/PrintForge`, so you can also sort them in Finder
-or File Explorer. Removed prints go to `~/PrintForge/.trash`. To open the library without an AI app:
+or File Explorer. The trash can beside a name
+deletes it, and the one at the bottom of the sidebar lets you put it back (the files are in
+`~/PrintForge/.trash`). To open the library without an AI app:
 
 ```
 uvx printforge library

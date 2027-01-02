@@ -234,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
     def _api_get(self, path: str, query: dict) -> None:
         parts = [p for p in path.split("/") if p]
         if parts == ["api", "library"]:
-            return self._send_json(200, {"items": library.entries(), "folders": library.folders(), "home": library.short_home()})
+            return self._send_json(200, {"items": library.entries(), "folders": library.folders(), "trashed": library.trashed(), "home": library.short_home()})
         # parts: ["api", "m", "<slug>", ...]
         if len(parts) >= 3 and parts[0] == "api" and parts[1] == "m":
             slug = parts[2]
